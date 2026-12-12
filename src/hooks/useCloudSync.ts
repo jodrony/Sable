@@ -17,6 +17,7 @@ import type { LedgerState } from '../types/ledger';
 function hasNonEmptyLedger(state: LedgerState): boolean {
   return (
     state.entries.length > 0 ||
+    (state.pinnedItems?.length ?? 0) > 0 ||
     state.balances.online > 0 ||
     state.balances.cash > 0 ||
     state.balances.groww > 0
@@ -134,6 +135,7 @@ export function useCloudSync({
                     localNormalized.entries,
                     remoteNormalized.entries
                   ),
+                  pinnedItems: localNormalized.pinnedItems ?? [],
                 }
               : localNormalized;
           const mergedJson = JSON.stringify(mergedState);

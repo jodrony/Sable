@@ -20,7 +20,7 @@ import {
   type Firestore,
   type Unsubscribe,
 } from 'firebase/firestore';
-import type { Balances, LedgerEntry, LedgerState } from '../types/ledger';
+import type { Balances, LedgerEntry, LedgerState, PinnedItem } from '../types/ledger';
 import { isValidIconKey } from './itemIcon';
 
 const coreConfig = {
@@ -181,10 +181,62 @@ function sanitizeEntriesFromRemote(raw: unknown): LedgerEntry[] {
   return entries;
 }
 
+function sanitizePinnedItemForWrite(pinned: PinnedItem): PinnedItem {
+  const clean: PinnedItem = {
+    id: pinned.id,
+    item: pinned.item.trim(),
+    source: pinned.source,
+    type: pinned.type,
+    createdAt: pinned.createdAt,
+  };
+  if (typeof pinned.amount === 'number' && Number.isFinite(pinned.amount) && pinned.amount > 0) {
+    clean.amount = Math.round(pinned.amount * 100) / 100;
+  } else {
+    clean.amount = null;
+  }
+  return clean;
+}
+
+function sanitizePinnedItemsFromRemote(raw: unknown): PinnedItem[] {
+  if (!Array.isArray(raw)) return [];
+  const list: PinnedItem[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const p = item as Record<string, unknown>;
+    if (
+      typeof p.id !== 'string' ||
+      !p.id.trim() ||
+      typeof p.item !== 'string' ||
+      !p.item.trim() ||
+      (p.source !== 'online' && p.source !== 'cash') ||
+      (p.type !== 'spend' && p.type !== 'income') ||
+      typeof p.createdAt !== 'number' ||
+      !Number.isFinite(p.createdAt)
+    ) {
+      continue;
+    }
+    const clean: PinnedItem = {
+      id: p.id,
+      item: p.item.trim(),
+      source: p.source,
+      type: p.type,
+      createdAt: p.createdAt,
+    };
+    if (typeof p.amount === 'number' && Number.isFinite(p.amount) && p.amount > 0) {
+      clean.amount = Math.round(p.amount * 100) / 100;
+    } else {
+      clean.amount = null;
+    }
+    list.push(clean);
+  }
+  return list;
+}
+
 export function normalizeLedgerForSync(state: LedgerState): LedgerState {
   return {
     balances: sanitizeBalances(state.balances),
     entries: state.entries.map(sanitizeEntryForWrite),
+    pinnedItems: (state.pinnedItems ?? []).map(sanitizePinnedItemForWrite),
   };
 }
 
@@ -241,6 +293,7 @@ export async function fetchUserLedger(
     state: {
       balances: sanitizeBalances(data?.balances),
       entries: sanitizeEntriesFromRemote(data?.entries),
+      pinnedItems: sanitizePinnedItemsFromRemote(data?.pinnedItems),
     },
     updatedAt,
   };
@@ -260,6 +313,7 @@ export async function saveUserLedger(
     {
       balances: clean.balances,
       entries: clean.entries,
+      pinnedItems: clean.pinnedItems ?? [],
       updatedAt,
     },
     { merge: true }
@@ -288,6 +342,7 @@ export function subscribeUserLedger(
         state: {
           balances: sanitizeBalances(data?.balances),
           entries: sanitizeEntriesFromRemote(data?.entries),
+          pinnedItems: sanitizePinnedItemsFromRemote(data?.pinnedItems),
         },
         updatedAt,
         fromCache: snap.metadata.fromCache,

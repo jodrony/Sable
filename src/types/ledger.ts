@@ -4,6 +4,17 @@ export type AccountKey = 'online' | 'cash' | 'groww';
 
 export type EntryType = 'spend' | 'add';
 
+export type PinnedEntryType = 'spend' | 'income';
+
+export interface PinnedItem {
+  id: string;
+  item: string;
+  amount?: number | null;
+  source: PaymentSource;
+  type: PinnedEntryType;
+  createdAt: number;
+}
+
 export type ActiveTab = 'today' | 'month' | 'networth';
 
 export type BalanceAdjustMode = 'add' | 'deduct' | 'set';
@@ -56,6 +67,7 @@ export interface Balances {
 export interface LedgerState {
   balances: Balances;
   entries: LedgerEntry[];
+  pinnedItems?: PinnedItem[];
 }
 
 export interface ParsedNoteItem {

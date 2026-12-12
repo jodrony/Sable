@@ -1,4 +1,4 @@
-import type { Balances, LedgerEntry, LedgerState } from '../types/ledger';
+import type { Balances, LedgerEntry, LedgerState, PinnedItem } from '../types/ledger';
 import { toDateKey } from './format';
 import { isValidIconKey } from './itemIcon';
 
@@ -10,6 +10,7 @@ export interface SableBackupPayload {
   exportedAt: string;
   balances: Balances;
   entries: LedgerEntry[];
+  pinnedItems?: PinnedItem[];
 }
 
 export type BackupValidationResult =
@@ -22,7 +23,7 @@ export function createBackupPayload(
   state: LedgerState,
   now: Date = new Date()
 ): SableBackupPayload {
-  return {
+  const payload: SableBackupPayload = {
     app: 'SABLE',
     version: BACKUP_SCHEMA_VERSION,
     exportedAt: now.toISOString(),
@@ -33,6 +34,10 @@ export function createBackupPayload(
     },
     entries: state.entries.map((entry) => ({ ...entry })),
   };
+  if (state.pinnedItems && state.pinnedItems.length > 0) {
+    payload.pinnedItems = state.pinnedItems.map((pinned) => ({ ...pinned }));
+  }
+  return payload;
 }
 
 export function formatBackupFilename(now: Date = new Date()): string {
@@ -133,15 +138,61 @@ export function parseAndValidateBackup(rawJson: string): BackupValidationResult 
     validatedEntries.push(cleanEntry);
   }
 
+  let validatedPinnedItems: PinnedItem[] | undefined;
+  if (record.pinnedItems !== undefined) {
+    if (!Array.isArray(record.pinnedItems)) {
+      return { ok: false, error: 'Invalid saved items list in backup.' };
+    }
+    validatedPinnedItems = [];
+    for (let i = 0; i < record.pinnedItems.length; i++) {
+      const rawPinned = record.pinnedItems[i];
+      if (!rawPinned || typeof rawPinned !== 'object' || Array.isArray(rawPinned)) {
+        return { ok: false, error: 'Invalid saved item found in backup.' };
+      }
+      const p = rawPinned as Record<string, unknown>;
+      if (
+        typeof p.id !== 'string' ||
+        !p.id.trim() ||
+        typeof p.item !== 'string' ||
+        !p.item.trim() ||
+        (p.source !== 'online' && p.source !== 'cash') ||
+        (p.type !== 'spend' && p.type !== 'income') ||
+        typeof p.createdAt !== 'number' ||
+        !Number.isFinite(p.createdAt)
+      ) {
+        return { ok: false, error: 'Backup contains malformed saved item data.' };
+      }
+
+      const cleanPinned: PinnedItem = {
+        id: p.id,
+        item: p.item.trim(),
+        source: p.source,
+        type: p.type,
+        createdAt: p.createdAt,
+      };
+      if (typeof p.amount === 'number' && Number.isFinite(p.amount) && p.amount > 0) {
+        cleanPinned.amount = Math.round(p.amount * 100) / 100;
+      } else if (p.amount === null) {
+        cleanPinned.amount = null;
+      }
+      validatedPinnedItems.push(cleanPinned);
+    }
+  }
+
+  const state: LedgerState = {
+    balances: {
+      online: Math.round(bal.online * 100) / 100,
+      cash: Math.round(bal.cash * 100) / 100,
+      groww: Math.round(bal.groww * 100) / 100,
+    },
+    entries: validatedEntries,
+  };
+  if (validatedPinnedItems !== undefined) {
+    state.pinnedItems = validatedPinnedItems;
+  }
+
   return {
     ok: true,
-    state: {
-      balances: {
-        online: Math.round(bal.online * 100) / 100,
-        cash: Math.round(bal.cash * 100) / 100,
-        groww: Math.round(bal.groww * 100) / 100,
-      },
-      entries: validatedEntries,
-    },
+    state,
   };
 }

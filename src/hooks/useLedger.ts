@@ -6,6 +6,7 @@ import type {
   LedgerEntry,
   LedgerState,
   ParsedNoteItem,
+  PinnedItem,
 } from '../types/ledger';
 import { toDateKey } from '../lib/format';
 import {
@@ -86,13 +87,16 @@ export function useLedger(persistEnabled: boolean) {
     [state.entries]
   );
 
+  const pinnedItems = state.pinnedItems ?? [];
+
   const addEntry = useCallback(
     (input: Omit<NewEntryInput, 'date'> & { date?: string }) => {
       const targetDate = input.date ?? todayKey;
       touchUpdatedAt();
-      setState((prev) =>
-        applyEntriesToState(prev, [{ ...input, date: targetDate }], makeEntryId)
-      );
+      setState((prev) => ({
+        ...applyEntriesToState(prev, [{ ...input, date: targetDate }], makeEntryId),
+        pinnedItems: prev.pinnedItems ?? [],
+      }));
     },
     [todayKey, touchUpdatedAt]
   );
@@ -100,8 +104,8 @@ export function useLedger(persistEnabled: boolean) {
   const repeatEntry = useCallback(
     (entry: LedgerEntry) => {
       touchUpdatedAt();
-      setState((prev) =>
-        applyEntriesToState(
+      setState((prev) => ({
+        ...applyEntriesToState(
           prev,
           [
             {
@@ -115,8 +119,9 @@ export function useLedger(persistEnabled: boolean) {
             },
           ],
           makeEntryId
-        )
-      );
+        ),
+        pinnedItems: prev.pinnedItems ?? [],
+      }));
     },
     [todayKey, touchUpdatedAt]
   );
@@ -125,13 +130,14 @@ export function useLedger(persistEnabled: boolean) {
     (items: ParsedNoteItem[], date?: string) => {
       const targetDate = date ?? todayKey;
       touchUpdatedAt();
-      setState((prev) =>
-        applyEntriesToState(
+      setState((prev) => ({
+        ...applyEntriesToState(
           prev,
           items.map((item) => ({ ...item, date: targetDate })),
           makeEntryId
-        )
-      );
+        ),
+        pinnedItems: prev.pinnedItems ?? [],
+      }));
     },
     [todayKey, touchUpdatedAt]
   );
@@ -139,7 +145,10 @@ export function useLedger(persistEnabled: boolean) {
   const updateEntry = useCallback(
     (entryId: string, patch: UpdateEntryPatch) => {
       touchUpdatedAt();
-      setState((prev) => updateEntryInState(prev, entryId, patch));
+      setState((prev) => ({
+        ...updateEntryInState(prev, entryId, patch),
+        pinnedItems: prev.pinnedItems ?? [],
+      }));
     },
     [touchUpdatedAt]
   );
@@ -147,7 +156,10 @@ export function useLedger(persistEnabled: boolean) {
   const deleteEntry = useCallback(
     (entryId: string) => {
       touchUpdatedAt();
-      setState((prev) => deleteEntryFromState(prev, entryId));
+      setState((prev) => ({
+        ...deleteEntryFromState(prev, entryId),
+        pinnedItems: prev.pinnedItems ?? [],
+      }));
     },
     [touchUpdatedAt]
   );
@@ -155,7 +167,10 @@ export function useLedger(persistEnabled: boolean) {
   const restoreEntry = useCallback(
     (entry: LedgerEntry) => {
       touchUpdatedAt();
-      setState((prev) => restoreEntryInState(prev, entry));
+      setState((prev) => ({
+        ...restoreEntryInState(prev, entry),
+        pinnedItems: prev.pinnedItems ?? [],
+      }));
     },
     [touchUpdatedAt]
   );
@@ -163,7 +178,45 @@ export function useLedger(persistEnabled: boolean) {
   const adjustBalance = useCallback(
     (account: AccountKey, mode: BalanceAdjustMode, amount: number) => {
       touchUpdatedAt();
-      setState((prev) => adjustBalanceInState(prev, account, mode, amount));
+      setState((prev) => ({
+        ...adjustBalanceInState(prev, account, mode, amount),
+        pinnedItems: prev.pinnedItems ?? [],
+      }));
+    },
+    [touchUpdatedAt]
+  );
+
+  const addPinnedItem = useCallback(
+    (input: Omit<PinnedItem, 'id' | 'createdAt'>) => {
+      const cleanName = input.item.trim();
+      if (!cleanName) return;
+      const newItem: PinnedItem = {
+        id: makeEntryId(),
+        item: cleanName,
+        amount:
+          typeof input.amount === 'number' && Number.isFinite(input.amount) && input.amount > 0
+            ? Math.round(input.amount * 100) / 100
+            : null,
+        source: input.source,
+        type: input.type,
+        createdAt: Date.now(),
+      };
+      touchUpdatedAt();
+      setState((prev) => ({
+        ...prev,
+        pinnedItems: [newItem, ...(prev.pinnedItems ?? [])],
+      }));
+    },
+    [touchUpdatedAt]
+  );
+
+  const deletePinnedItem = useCallback(
+    (pinnedId: string) => {
+      touchUpdatedAt();
+      setState((prev) => ({
+        ...prev,
+        pinnedItems: (prev.pinnedItems ?? []).filter((p) => p.id !== pinnedId),
+      }));
     },
     [touchUpdatedAt]
   );
@@ -177,6 +230,7 @@ export function useLedger(persistEnabled: boolean) {
           groww: Math.max(0, Math.round(balances.groww * 100) / 100),
         },
         entries: [],
+        pinnedItems: [],
       };
       saveLedger(cleanState);
       touchUpdatedAt();
@@ -187,18 +241,26 @@ export function useLedger(persistEnabled: boolean) {
 
   const replaceLedger = useCallback(
     (nextState: LedgerState) => {
-      saveLedger(nextState);
+      const normalized: LedgerState = {
+        ...nextState,
+        pinnedItems: nextState.pinnedItems ?? [],
+      };
+      saveLedger(normalized);
       touchUpdatedAt();
-      setState(nextState);
+      setState(normalized);
     },
     [touchUpdatedAt]
   );
 
   const replaceLedgerFromRemote = useCallback(
     (nextState: LedgerState, remoteUpdatedAt: number) => {
-      saveLedger(nextState);
+      const normalized: LedgerState = {
+        ...nextState,
+        pinnedItems: nextState.pinnedItems ?? [],
+      };
+      saveLedger(normalized);
       touchUpdatedAt(remoteUpdatedAt);
-      setState(nextState);
+      setState(normalized);
     },
     [touchUpdatedAt]
   );
@@ -208,6 +270,7 @@ export function useLedger(persistEnabled: boolean) {
       const cleanSnapshot: LedgerState = {
         balances: { ...snapshot.balances },
         entries: snapshot.entries.map((entry) => ({ ...entry })),
+        pinnedItems: (snapshot.pinnedItems ?? []).map((p) => ({ ...p })),
       };
       saveLedger(cleanSnapshot);
       touchUpdatedAt();
@@ -240,6 +303,7 @@ export function useLedger(persistEnabled: boolean) {
     todayEntries,
     topItems,
     frequentChips,
+    pinnedItems,
     categoryBreakdown,
     addEntry,
     repeatEntry,
@@ -248,6 +312,8 @@ export function useLedger(persistEnabled: boolean) {
     deleteEntry,
     restoreEntry,
     adjustBalance,
+    addPinnedItem,
+    deletePinnedItem,
     initializeStartingBalances,
     replaceLedger,
     replaceLedgerFromRemote,

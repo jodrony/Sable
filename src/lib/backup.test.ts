@@ -126,5 +126,22 @@ test('parseAndValidateBackup drops unrecognized legacy icon keys without failing
   if (result.ok) {
     assert.equal(result.state.entries[0].icon, undefined);
     assert.equal(result.state.entries[0].item, 'Chai');
+    assert.equal(result.state.pinnedItems, undefined);
+  }
+});
+
+test('createBackupPayload and parseAndValidateBackup round-trip pinnedItems cleanly', () => {
+  const withPinned: LedgerState = {
+    ...sampleState,
+    pinnedItems: [
+      { id: 'p1', item: 'Garage', amount: 10, source: 'cash', type: 'spend', createdAt: 3000 },
+      { id: 'p2', item: 'Snacks', amount: null, source: 'online', type: 'spend', createdAt: 4000 },
+    ],
+  };
+  const payload = createBackupPayload(withPinned, new Date(2026, 11, 13, 0, 15, 0));
+  const result = parseAndValidateBackup(JSON.stringify(payload));
+  assert.equal(result.ok, true);
+  if (result.ok) {
+    assert.deepEqual(result.state, withPinned);
   }
 });

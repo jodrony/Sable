@@ -1,7 +1,8 @@
 import { useMemo } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Download, SlidersHorizontal } from 'lucide-react';
+import { Bookmark, Download, SlidersHorizontal } from 'lucide-react';
 import { formatINR, formatTodayHeading } from '../lib/format';
+import { haptic } from '../lib/haptics';
 import { computeSourceSplit, type FrequentChip } from '../lib/ledgerMath';
 import { TAP_SPRING } from '../lib/motion';
 import { usePWAInstall } from '../hooks/usePWAInstall';
@@ -24,6 +25,7 @@ interface TodayTabProps {
   onSelectEntry: (entry: LedgerEntry) => void;
   onRepeatEntry: (entry: LedgerEntry) => void;
   onSwipeDeleteEntry: (entry: LedgerEntry) => void;
+  onOpenSavedItems?: () => void;
   onOpenSettings: () => void;
 }
 
@@ -42,6 +44,7 @@ export function TodayTab({
   onSelectEntry,
   onRepeatEntry,
   onSwipeDeleteEntry,
+  onOpenSavedItems,
   onOpenSettings,
 }: TodayTabProps) {
   const { onlinePct, cashPct } = useMemo(() => computeSourceSplit(balances), [balances]);
@@ -68,6 +71,22 @@ export function TodayTab({
               className="liquid-glass-subtle transform-gpu flex h-7 w-7 items-center justify-center rounded-full text-[#8E8E93] transition-colors hover:text-[#F4F4F5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
             >
               <Download className="h-3.5 w-3.5" />
+            </motion.button>
+          )}
+          {onOpenSavedItems && (
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.94 }}
+              transition={TAP_SPRING}
+              onClick={() => {
+                haptic('light');
+                onOpenSavedItems();
+              }}
+              aria-label="Saved items"
+              title="Saved items"
+              className="transform-gpu flex h-8 w-8 items-center justify-center rounded-full text-[#8E8E93]/70 transition-colors hover:bg-white/[0.05] hover:text-[#F4F4F5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+            >
+              <Bookmark aria-hidden="true" className="h-3.5 w-3.5" />
             </motion.button>
           )}
           <motion.button

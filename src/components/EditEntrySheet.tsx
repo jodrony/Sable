@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { motion } from 'motion/react';
+import { Bookmark, Check } from 'lucide-react';
 import { formatINR } from '../lib/format';
 import { haptic } from '../lib/haptics';
 import { resolveItemIconKey, type ItemIconKey } from '../lib/itemIcon';
 import { TAP_SPRING } from '../lib/motion';
-import type { LedgerEntry, PaymentSource } from '../types/ledger';
+import type { LedgerEntry, PaymentSource, PinnedItem } from '../types/ledger';
 import { GlassSegmented } from './glass/GlassSegmented';
 import { GlassSheet } from './glass/GlassSheet';
 import { IconPickerRow } from './IconPickerRow';
@@ -23,6 +24,7 @@ interface EditEntrySheetProps {
     }
   ) => void;
   onDelete: (entryId: string) => void;
+  onPinItem?: (input: Omit<PinnedItem, 'id' | 'createdAt'>) => void;
 }
 
 export function EditEntrySheet({
@@ -30,6 +32,7 @@ export function EditEntrySheet({
   onClose,
   onSave,
   onDelete,
+  onPinItem,
 }: EditEntrySheetProps) {
   const [itemName, setItemName] = useState('');
   const [amountText, setAmountText] = useState('');
@@ -38,6 +41,8 @@ export function EditEntrySheet({
   const [isOneOff, setIsOneOff] = useState(false);
   const [adjustOp, setAdjustOp] = useState<'add' | 'deduct'>('add');
   const [deltaText, setDeltaText] = useState('');
+  const [pinWithPrice, setPinWithPrice] = useState(true);
+  const [justPinned, setJustPinned] = useState(false);
 
   useEffect(() => {
     if (!entry) return;
@@ -48,6 +53,8 @@ export function EditEntrySheet({
     setIsOneOff(Boolean(entry.isOneOff));
     setAdjustOp('add');
     setDeltaText('');
+    setPinWithPrice(true);
+    setJustPinned(false);
   }, [entry]);
 
   const resolvedIcon = useMemo(
@@ -107,6 +114,21 @@ export function EditEntrySheet({
     haptic('destructive');
     onDelete(entry.id);
     onClose();
+  };
+
+  const handlePinToSaved = () => {
+    if (!entry || !onPinItem) return;
+    const cleanName = itemName.trim() || entry.item;
+    const effectiveAmount =
+      Number.isFinite(numericAmount) && numericAmount > 0 ? numericAmount : entry.amount;
+    haptic('confirm');
+    onPinItem({
+      item: cleanName,
+      amount: pinWithPrice ? effectiveAmount : null,
+      source,
+      type: entry.type === 'add' ? 'income' : 'spend',
+    });
+    setJustPinned(true);
   };
 
   return (
@@ -272,6 +294,37 @@ export function EditEntrySheet({
           itemName={itemName}
           onSelect={(iconKey) => setSelectedIcon(iconKey)}
         />
+
+        {onPinItem && (
+          <div className="flex items-center justify-between gap-2 rounded-2xl border border-white/[0.07] bg-[#101012] px-3 py-2">
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.96 }}
+              transition={TAP_SPRING}
+              onClick={handlePinToSaved}
+              className="transform-gpu inline-flex items-center gap-1.5 text-[12.5px] font-medium text-[#F4F4F5]/90 transition-colors hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 rounded"
+            >
+              {justPinned ? (
+                <Check aria-hidden="true" className="h-3.5 w-3.5 text-emerald-400" />
+              ) : (
+                <Bookmark aria-hidden="true" className="h-3.5 w-3.5 text-[#8E8E93]" />
+              )}
+              <span>{justPinned ? 'Pinned to Saved' : 'Pin to Saved'}</span>
+            </motion.button>
+
+            <button
+              type="button"
+              onClick={() => {
+                haptic('light');
+                setPinWithPrice((prev) => !prev);
+                setJustPinned(false);
+              }}
+              className="rounded-full border border-white/[0.08] bg-white/[0.04] px-2.5 py-1 text-[11px] font-medium text-[#8E8E93] transition-colors hover:text-[#F4F4F5]"
+            >
+              {pinWithPrice ? 'Save with price' : 'Name only'}
+            </button>
+          </div>
+        )}
 
         <div className="mt-1 grid grid-cols-2 gap-3">
           <motion.button

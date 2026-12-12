@@ -9,6 +9,7 @@ export function createEmptyLedger(): LedgerState {
   return {
     balances: { online: 0, cash: 0, groww: 0 },
     entries: [],
+    pinnedItems: [],
   };
 }
 
@@ -96,7 +97,10 @@ export function loadLedger(): LedgerState {
     ) {
       return createEmptyLedger();
     }
-    return parsed;
+    return {
+      ...parsed,
+      pinnedItems: Array.isArray(parsed.pinnedItems) ? parsed.pinnedItems : [],
+    };
   } catch {
     return createEmptyLedger();
   }

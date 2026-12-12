@@ -19,7 +19,16 @@ import {
   setOnboarded,
 } from './lib/storage';
 import type { FrequentChip } from './lib/ledgerMath';
-import type { AccountKey, ActiveTab, Balances, LedgerEntry, LedgerState } from './types/ledger';
+import type {
+  AccountKey,
+  ActiveTab,
+  Balances,
+  EntryType,
+  LedgerEntry,
+  LedgerState,
+  PaymentSource,
+  PinnedItem,
+} from './types/ledger';
 import { AmbientGlow } from './components/AmbientGlow';
 import { BottomDock } from './components/BottomDock';
 import { TodayTab } from './components/TodayTab';
@@ -29,6 +38,7 @@ import { EntrySheet } from './components/EntrySheet';
 import { EditEntrySheet } from './components/EditEntrySheet';
 import { BalanceAdjustSheet } from './components/BalanceAdjustSheet';
 import { SettingsSheet } from './components/SettingsSheet';
+import { SavedItemsDrawer } from './components/SavedItemsDrawer';
 import { WelcomeFlow } from './components/WelcomeFlow';
 import { SheetDepthProvider, useSheetDepth } from './components/glass/SheetDepthContext';
 
@@ -66,6 +76,7 @@ function AppShell() {
     todayEntries,
     topItems,
     frequentChips,
+    pinnedItems,
     categoryBreakdown,
     addEntry,
     repeatEntry,
@@ -73,6 +84,8 @@ function AppShell() {
     updateEntry,
     deleteEntry,
     adjustBalance,
+    addPinnedItem,
+    deletePinnedItem,
     initializeStartingBalances,
     replaceLedger,
     replaceLedgerFromRemote,
@@ -85,6 +98,12 @@ function AppShell() {
 
   const [[activeTab, tabDirection], setTabState] = useState<[ActiveTab, number]>(['today', 1]);
   const [entrySheetOpen, setEntrySheetOpen] = useState(false);
+  const [entryInitialDraft, setEntryInitialDraft] = useState<{
+    item: string;
+    source: PaymentSource;
+    type: EntryType;
+  } | null>(null);
+  const [savedItemsOpen, setSavedItemsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [editingEntry, setEditingEntry] = useState<LedgerEntry | null>(null);
   const [adjustTarget, setAdjustTarget] = useState<AccountKey | 'spendable' | null>(null);
@@ -202,7 +221,11 @@ function AppShell() {
 
   // Native Android Back button / swipe-back handling via History API
   const anySheetOpen =
-    entrySheetOpen || settingsOpen || editingEntry !== null || adjustTarget !== null;
+    entrySheetOpen ||
+    savedItemsOpen ||
+    settingsOpen ||
+    editingEntry !== null ||
+    adjustTarget !== null;
   const targetHistoryDepth = onboarded
     ? (activeTab !== 'today' ? 1 : 0) + (anySheetOpen ? 1 : 0)
     : 0;
@@ -213,6 +236,7 @@ function AppShell() {
   const backContextRef = useRef({
     activeTab,
     entrySheetOpen,
+    savedItemsOpen,
     settingsOpen,
     editingEntry,
     adjustTarget,
@@ -220,6 +244,7 @@ function AppShell() {
   backContextRef.current = {
     activeTab,
     entrySheetOpen,
+    savedItemsOpen,
     settingsOpen,
     editingEntry,
     adjustTarget,
@@ -262,6 +287,11 @@ function AppShell() {
       }
       if (ctx.entrySheetOpen) {
         setEntrySheetOpen(false);
+        setEntryInitialDraft(null);
+        return;
+      }
+      if (ctx.savedItemsOpen) {
+        setSavedItemsOpen(false);
         return;
       }
       if (ctx.settingsOpen) {
@@ -357,9 +387,39 @@ function AppShell() {
     triggerSplitPulse();
   }, [activeToast, dismissToast, restoreSnapshot, triggerSplitPulse]);
 
+  const handleSelectPinnedItem = useCallback(
+    (pinned: PinnedItem) => {
+      setSavedItemsOpen(false);
+      const entryType: EntryType = pinned.type === 'income' ? 'add' : 'spend';
+
+      if (typeof pinned.amount === 'number' && pinned.amount > 0) {
+        const snapshot = cloneSnapshot(ledgerState);
+        haptic('confirm');
+        addEntry({
+          item: pinned.item,
+          amount: pinned.amount,
+          source: pinned.source,
+          type: entryType,
+        });
+        triggerSplitPulse();
+        showUndoToast(`Logged ${formatINR(pinned.amount)} ${pinned.item}`, snapshot);
+      } else {
+        setEntryInitialDraft({
+          item: pinned.item,
+          source: pinned.source,
+          type: entryType,
+        });
+        setEntrySheetOpen(true);
+      }
+    },
+    [ledgerState, addEntry, triggerSplitPulse, showUndoToast]
+  );
+
   const handleWipeAllData = () => {
     setSettingsOpen(false);
+    setSavedItemsOpen(false);
     setEntrySheetOpen(false);
+    setEntryInitialDraft(null);
     setEditingEntry(null);
     setAdjustTarget(null);
     dismissToast();
@@ -432,6 +492,7 @@ function AppShell() {
                         onSelectEntry={setEditingEntry}
                         onRepeatEntry={handleRepeatEntry}
                         onSwipeDeleteEntry={handleSwipeDeleteEntry}
+                        onOpenSavedItems={() => setSavedItemsOpen(true)}
                         onOpenSettings={() => setSettingsOpen(true)}
                       />
                     )}
@@ -464,13 +525,20 @@ function AppShell() {
             <BottomDock
               activeTab={activeTab}
               onTabChange={handleTabChange}
-              onOpenAdd={() => setEntrySheetOpen(true)}
+              onOpenAdd={() => {
+                setEntryInitialDraft(null);
+                setEntrySheetOpen(true);
+              }}
             />
 
             <EntrySheet
               open={entrySheetOpen}
               balances={balances}
-              onClose={() => setEntrySheetOpen(false)}
+              initialDraft={entryInitialDraft}
+              onClose={() => {
+                setEntrySheetOpen(false);
+                setEntryInitialDraft(null);
+              }}
               onAddManual={(entry) => {
                 const snapshot = cloneSnapshot(ledgerState);
                 addEntry(entry);
@@ -507,6 +575,16 @@ function AppShell() {
                 triggerSplitPulse();
                 showUndoToast(`Deleted ${targetName}`, snapshot);
               }}
+              onPinItem={addPinnedItem}
+            />
+
+            <SavedItemsDrawer
+              open={savedItemsOpen}
+              pinnedItems={pinnedItems}
+              onClose={() => setSavedItemsOpen(false)}
+              onSelectPinned={handleSelectPinnedItem}
+              onAddPinned={addPinnedItem}
+              onDeletePinned={deletePinnedItem}
             />
 
             <BalanceAdjustSheet

@@ -17,6 +17,11 @@ type EntryMode = 'manual' | 'auto';
 interface EntrySheetProps {
   open: boolean;
   balances: Balances;
+  initialDraft?: {
+    item: string;
+    source: PaymentSource;
+    type: EntryType;
+  } | null;
   onClose: () => void;
   onAddManual: (entry: {
     amount: number;
@@ -32,6 +37,7 @@ interface EntrySheetProps {
 export function EntrySheet({
   open,
   balances,
+  initialDraft = null,
   onClose,
   onAddManual,
   onAddParsed,
@@ -64,9 +70,12 @@ export function EntrySheet({
   useEffect(() => {
     if (!open) return;
     setAmountText('');
-    setEntryType('spend');
-    setSource('online');
-    setItemName('');
+    setEntryType(initialDraft?.type ?? 'spend');
+    setSource(initialDraft?.source ?? 'online');
+    setItemName(initialDraft?.item ?? '');
+    if (initialDraft) {
+      setModeState(['manual', -1]);
+    }
     setSelectedIcon(undefined);
     setIsOneOff(false);
     setNoteText('');
@@ -76,7 +85,7 @@ export function EntrySheet({
     setAiConnectionIssue(false);
     setSourceOverrides({});
     setMeasuredHeight('auto');
-  }, [open]);
+  }, [open, initialDraft]);
 
   useEffect(() => {
     if (!open) return;
