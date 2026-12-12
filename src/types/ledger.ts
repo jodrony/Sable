@@ -1,0 +1,89 @@
+export type PaymentSource = 'cash' | 'online';
+
+export type AccountKey = 'online' | 'cash' | 'groww';
+
+export type EntryType = 'spend' | 'add';
+
+export type ActiveTab = 'today' | 'month' | 'networth';
+
+export type BalanceAdjustMode = 'add' | 'deduct' | 'set';
+
+export type ItemIconKey =
+  | 'train'
+  | 'auto'
+  | 'cycle'
+  | 'fuel'
+  | 'chai'
+  | 'snacks'
+  | 'meal'
+  | 'drink'
+  | 'xerox'
+  | 'study'
+  | 'recharge'
+  | 'groom'
+  | 'outing'
+  | 'style'
+  | 'initial';
+
+export type CategoryKey =
+  | 'food'
+  | 'commute'
+  | 'study'
+  | 'style'
+  | 'hangouts'
+  | 'bills'
+  | 'oneoffs';
+
+export interface LedgerEntry {
+  id: string;
+  item: string;
+  amount: number;
+  source: PaymentSource;
+  type: EntryType;
+  /** YYYY-MM-DD in local time */
+  date: string;
+  createdAt: number;
+  icon?: ItemIconKey;
+  isOneOff?: boolean;
+}
+
+export interface Balances {
+  online: number;
+  cash: number;
+  groww: number;
+}
+
+export interface LedgerState {
+  balances: Balances;
+  entries: LedgerEntry[];
+}
+
+export interface ParsedNoteItem {
+  item: string;
+  amount: number;
+  source: PaymentSource;
+  type: EntryType;
+  icon?: ItemIconKey;
+  isOneOff?: boolean;
+}
+
+export interface TopItemSummary {
+  name: string;
+  total: number;
+  icon?: ItemIconKey;
+}
+
+export interface SpendBySource {
+  online: number;
+  cash: number;
+}
+
+export interface CategorySummary {
+  key: CategoryKey;
+  label: string;
+  icon: ItemIconKey;
+  total: number;
+  count: number;
+  sharePct: number;
+  entries: LedgerEntry[];
+}

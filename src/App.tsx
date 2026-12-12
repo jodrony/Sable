@@ -1,0 +1,445 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
+import { useLedger } from './hooks/useLedger';
+import { useCloudSync } from './hooks/useCloudSync';
+import { haptic } from './lib/haptics';
+import {
+  getTabDirection,
+  SHEET_SPRING,
+  TAB_SPRING,
+  tabSlideVariants,
+  TAP_SPRING,
+} from './lib/motion';
+import {
+  getLastBackupDate,
+  isOnboarded,
+  requestPersistentStorage,
+  setLastBackupDate,
+  setOnboarded,
+} from './lib/storage';
+import type { AccountKey, ActiveTab, Balances, LedgerEntry, LedgerState } from './types/ledger';
+import { AmbientGlow } from './components/AmbientGlow';
+import { BottomDock } from './components/BottomDock';
+import { TodayTab } from './components/TodayTab';
+import { MonthTab } from './components/MonthTab';
+import { NetWorthTab } from './components/NetWorthTab';
+import { EntrySheet } from './components/EntrySheet';
+import { EditEntrySheet } from './components/EditEntrySheet';
+import { BalanceAdjustSheet } from './components/BalanceAdjustSheet';
+import { SettingsSheet } from './components/SettingsSheet';
+import { WelcomeFlow } from './components/WelcomeFlow';
+import { SheetDepthProvider, useSheetDepth } from './components/glass/SheetDepthContext';
+
+interface ToastState {
+  message: string;
+  tone: 'neutral' | 'error';
+}
+
+function AppShell() {
+  const [onboarded, setOnboardedState] = useState<boolean>(() => isOnboarded());
+  const [lastBackupDate, setLastBackupDateState] = useState<string | null>(() =>
+    getLastBackupDate()
+  );
+  const [toast, setToast] = useState<ToastState | null>(null);
+  const [undoEntry, setUndoEntry] = useState<LedgerEntry | null>(null);
+  const [splitPulseKey, setSplitPulseKey] = useState(0);
+
+  const toastTimerRef = useRef<number | null>(null);
+  const undoTimerRef = useRef<number | null>(null);
+
+  const {
+    todayKey,
+    ledgerState,
+    balances,
+    entries,
+    spendable,
+    netWorth,
+    spentToday,
+    spentTodayBySource,
+    todayEntries,
+    topItems,
+    categoryBreakdown,
+    addEntry,
+    repeatEntry,
+    addParsedEntries,
+    updateEntry,
+    deleteEntry,
+    restoreEntry,
+    adjustBalance,
+    initializeStartingBalances,
+    replaceLedger,
+    loadSampleData,
+    clearAllData,
+  } = useLedger(onboarded);
+
+  const { hasOpenSheet } = useSheetDepth();
+  const scrollContainerRef = useRef<HTMLElement>(null);
+
+  const [[activeTab, tabDirection], setTabState] = useState<[ActiveTab, number]>(['today', 1]);
+  const [entrySheetOpen, setEntrySheetOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [editingEntry, setEditingEntry] = useState<LedgerEntry | null>(null);
+  const [adjustTarget, setAdjustTarget] = useState<AccountKey | 'spendable' | null>(null);
+
+  // Silently ask browser to protect local storage from automatic eviction
+  useEffect(() => {
+    requestPersistentStorage();
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+      if (undoTimerRef.current !== null) {
+        window.clearTimeout(undoTimerRef.current);
+      }
+    };
+  }, []);
+
+  const showToast = useCallback((message: string, tone: 'neutral' | 'error' = 'neutral') => {
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    setToast({ message, tone });
+    toastTimerRef.current = window.setTimeout(() => {
+      setToast(null);
+      toastTimerRef.current = null;
+    }, 2600);
+  }, []);
+
+  const triggerSplitPulse = useCallback(() => {
+    setSplitPulseKey((k) => k + 1);
+  }, []);
+
+  const handleRemoteLedger = useCallback(
+    (remoteState: LedgerState, hasData: boolean) => {
+      replaceLedger(remoteState);
+      if (hasData) {
+        setOnboarded(true);
+        setOnboardedState(true);
+      }
+      triggerSplitPulse();
+    },
+    [replaceLedger, triggerSplitPulse]
+  );
+
+  const {
+    cloudUser,
+    cloudSyncBusy,
+    isCloudAvailable,
+    connectGoogleSync,
+    disconnectGoogleSync,
+    wipeCloudLedger,
+  } = useCloudSync({
+    onboarded,
+    ledgerState,
+    onRemoteLedger: handleRemoteLedger,
+    onNotify: showToast,
+  });
+
+  const handleTabChange = (nextTab: ActiveTab) => {
+    if (nextTab === activeTab) return;
+    haptic('light');
+    setTabState([nextTab, getTabDirection(activeTab, nextTab)]);
+  };
+
+  useEffect(() => {
+    scrollContainerRef.current?.scrollTo({ top: 0 });
+  }, [activeTab]);
+
+  const handleWelcomeComplete = (startingBalances: Balances) => {
+    haptic('confirm');
+    initializeStartingBalances(startingBalances);
+    setOnboarded(true);
+    setTabState(['today', 1]);
+    setOnboardedState(true);
+  };
+
+  const handleBackupExported = (exportedIso: string) => {
+    setLastBackupDate(exportedIso);
+    setLastBackupDateState(exportedIso);
+  };
+
+  const handleRestoreBackup = (nextState: LedgerState) => {
+    replaceLedger(nextState);
+    setOnboarded(true);
+    setOnboardedState(true);
+    triggerSplitPulse();
+  };
+
+  const handleLoadSampleData = () => {
+    loadSampleData();
+    setOnboarded(true);
+    setOnboardedState(true);
+    triggerSplitPulse();
+  };
+
+  const handleRepeatEntry = useCallback(
+    (entry: LedgerEntry) => {
+      haptic('confirm');
+      repeatEntry(entry);
+      triggerSplitPulse();
+      showToast(`Repeated ${entry.item}`);
+    },
+    [repeatEntry, triggerSplitPulse, showToast]
+  );
+
+  const handleSwipeDeleteEntry = useCallback(
+    (entry: LedgerEntry) => {
+      haptic('destructive');
+      deleteEntry(entry.id);
+      triggerSplitPulse();
+
+      if (undoTimerRef.current !== null) {
+        window.clearTimeout(undoTimerRef.current);
+      }
+      setUndoEntry(entry);
+      undoTimerRef.current = window.setTimeout(() => {
+        setUndoEntry(null);
+        undoTimerRef.current = null;
+      }, 4000);
+    },
+    [deleteEntry, triggerSplitPulse]
+  );
+
+  const handleUndoDelete = useCallback(() => {
+    if (!undoEntry) return;
+    if (undoTimerRef.current !== null) {
+      window.clearTimeout(undoTimerRef.current);
+      undoTimerRef.current = null;
+    }
+    haptic('confirm');
+    restoreEntry(undoEntry);
+    triggerSplitPulse();
+    setUndoEntry(null);
+  }, [undoEntry, restoreEntry, triggerSplitPulse]);
+
+  const handleWipeAllData = () => {
+    setSettingsOpen(false);
+    setEntrySheetOpen(false);
+    setEditingEntry(null);
+    setAdjustTarget(null);
+    setUndoEntry(null);
+    void wipeCloudLedger();
+    clearAllData();
+    setLastBackupDateState(null);
+    setTabState(['today', 1]);
+    setOnboardedState(false);
+  };
+
+  return (
+    <div className="relative flex h-[100dvh] flex-col overflow-hidden bg-[#070709] text-[#F4F4F5]">
+      <AmbientGlow activeTab={onboarded ? activeTab : 'today'} />
+
+      <AnimatePresence mode="wait" initial={false}>
+        {!onboarded ? (
+          <motion.div
+            key="welcome-screen"
+            initial={{ opacity: 0, x: -16 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: -22 }}
+            transition={TAB_SPRING}
+            className="transform-gpu will-change-transform relative z-10 flex h-full w-full flex-1 flex-col"
+          >
+            <WelcomeFlow onComplete={handleWelcomeComplete} />
+          </motion.div>
+        ) : (
+          <motion.div
+            key="main-ledger"
+            initial={{ opacity: 0, x: 22 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: 18 }}
+            transition={TAB_SPRING}
+            className="transform-gpu will-change-transform relative z-10 flex h-full w-full flex-1 flex-col overflow-hidden"
+          >
+            <motion.main
+              ref={scrollContainerRef}
+              animate={{
+                y: hasOpenSheet ? -6 : 0,
+                opacity: hasOpenSheet ? 0.55 : 1,
+              }}
+              transition={SHEET_SPRING}
+              className="no-scrollbar transform-gpu will-change-transform relative z-10 mx-auto w-full max-w-md flex-1 overflow-y-auto overflow-x-hidden px-6"
+            >
+              <div className="grid min-h-full grid-cols-1 grid-rows-1">
+                <AnimatePresence initial={false} custom={tabDirection}>
+                  <motion.div
+                    key={activeTab}
+                    custom={tabDirection}
+                    variants={tabSlideVariants}
+                    initial="enter"
+                    animate="center"
+                    exit="exit"
+                    transition={TAB_SPRING}
+                    className="transform-gpu will-change-transform col-start-1 row-start-1 w-full"
+                  >
+                    {activeTab === 'today' && (
+                      <TodayTab
+                        todayKey={todayKey}
+                        balances={balances}
+                        spendable={spendable}
+                        spentToday={spentToday}
+                        spentTodayBySource={spentTodayBySource}
+                        entries={todayEntries}
+                        splitPulseKey={splitPulseKey}
+                        onQuickAdjust={() => setAdjustTarget('spendable')}
+                        onSelectEntry={setEditingEntry}
+                        onRepeatEntry={handleRepeatEntry}
+                        onSwipeDeleteEntry={handleSwipeDeleteEntry}
+                        onOpenSettings={() => setSettingsOpen(true)}
+                      />
+                    )}
+
+                    {activeTab === 'month' && (
+                      <MonthTab
+                        todayKey={todayKey}
+                        entries={entries}
+                        onSelectEntry={setEditingEntry}
+                      />
+                    )}
+
+                    {activeTab === 'networth' && (
+                      <NetWorthTab
+                        spendable={spendable}
+                        netWorth={netWorth}
+                        balances={balances}
+                        topItems={topItems}
+                        categoryBreakdown={categoryBreakdown}
+                        onAdjustAccount={(account) => setAdjustTarget(account)}
+                        onSelectEntry={setEditingEntry}
+                      />
+                    )}
+                  </motion.div>
+                </AnimatePresence>
+              </div>
+            </motion.main>
+
+            <BottomDock
+              activeTab={activeTab}
+              onTabChange={handleTabChange}
+              onOpenAdd={() => setEntrySheetOpen(true)}
+            />
+
+            <EntrySheet
+              open={entrySheetOpen}
+              balances={balances}
+              onClose={() => setEntrySheetOpen(false)}
+              onAddManual={(entry) => {
+                addEntry(entry);
+                triggerSplitPulse();
+              }}
+              onAddParsed={(items) => {
+                addParsedEntries(items);
+                triggerSplitPulse();
+              }}
+            />
+
+            <EditEntrySheet
+              entry={editingEntry}
+              onClose={() => setEditingEntry(null)}
+              onSave={(entryId, patch) => {
+                updateEntry(entryId, patch);
+                triggerSplitPulse();
+              }}
+              onDelete={(entryId) => {
+                deleteEntry(entryId);
+                triggerSplitPulse();
+              }}
+            />
+
+            <BalanceAdjustSheet
+              open={adjustTarget !== null}
+              target={adjustTarget}
+              balances={balances}
+              onClose={() => setAdjustTarget(null)}
+              onApply={(account, mode, amount) => {
+                adjustBalance(account, mode, amount);
+                triggerSplitPulse();
+              }}
+            />
+
+            <SettingsSheet
+              open={settingsOpen}
+              ledgerState={ledgerState}
+              lastBackupDate={lastBackupDate}
+              cloudUserEmail={cloudUser?.email}
+              cloudUserName={cloudUser?.displayName}
+              cloudSyncBusy={cloudSyncBusy}
+              isCloudAvailable={isCloudAvailable}
+              onConnectGoogleSync={() => void connectGoogleSync()}
+              onDisconnectGoogleSync={() => void disconnectGoogleSync()}
+              onClose={() => setSettingsOpen(false)}
+              onBackupExported={handleBackupExported}
+              onRestoreBackup={handleRestoreBackup}
+              onLoadSampleData={handleLoadSampleData}
+              onWipeAllData={handleWipeAllData}
+              onNotify={showToast}
+            />
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Quiet floating confirmation toast (top) */}
+      <AnimatePresence>
+        {toast && (
+          <motion.div
+            key={toast.message}
+            role="status"
+            aria-live="polite"
+            initial={{ opacity: 0, y: -12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -10 }}
+            transition={TAB_SPRING}
+            className="pointer-events-none fixed inset-x-0 top-5 z-[60] flex justify-center px-6"
+          >
+            <div
+              className={`liquid-glass-dock rounded-full px-4 py-2 text-[13px] font-medium ${
+                toast.tone === 'error' ? 'text-red-300' : 'text-[#F4F4F5]'
+              }`}
+            >
+              {toast.message}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Floating frosted Undo toast positioned right above the bottom dock (4s) */}
+      <AnimatePresence>
+        {undoEntry && (
+          <motion.div
+            key={undoEntry.id}
+            role="status"
+            aria-live="polite"
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 10 }}
+            transition={TAB_SPRING}
+            className="pointer-events-none fixed inset-x-0 bottom-24 z-[55] flex justify-center px-6"
+          >
+            <div className="liquid-glass-dock pointer-events-auto flex items-center gap-3 rounded-full py-2 pl-4 pr-2 text-[13px] text-[#F4F4F5]/90">
+              <span className="truncate max-w-[180px]">Deleted {undoEntry.item}</span>
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.94 }}
+                transition={TAP_SPRING}
+                onClick={handleUndoDelete}
+                className="transform-gpu rounded-full bg-white/[0.14] px-3 py-1 text-[12px] font-semibold text-[#F4F4F5] transition-colors hover:bg-white/[0.22] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50"
+              >
+                Undo
+              </motion.button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <SheetDepthProvider>
+      <AppShell />
+    </SheetDepthProvider>
+  );
+}
