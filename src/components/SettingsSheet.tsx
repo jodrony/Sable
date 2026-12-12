@@ -168,6 +168,17 @@ export function SettingsSheet({
     onWipeAllData();
   };
 
+  const handleReloadApp = async () => {
+    haptic('light');
+    try {
+      const registration = await navigator.serviceWorker?.getRegistration?.();
+      await registration?.update();
+    } catch {
+      // Reload safely even if service worker update check fails offline
+    }
+    window.location.reload();
+  };
+
   const formatSyncedLabel = (ts: number | null): string | null => {
     if (!ts) return null;
     if (Date.now() - ts < 60_000) return 'Synced just now';
@@ -453,6 +464,19 @@ export function SettingsSheet({
         <p className="px-2 text-center text-[11.5px] leading-relaxed text-[#8E8E93]/70">
           Clearing browser site data resets local storage unless backed up.
         </p>
+
+        <div className="flex justify-center">
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.97 }}
+            transition={TAP_SPRING}
+            onClick={() => void handleReloadApp()}
+            className="transform-gpu inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.03] px-3.5 py-1.5 text-[11.5px] font-medium text-[#8E8E93]/80 transition-colors hover:bg-white/[0.06] hover:text-[#F4F4F5]/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+          >
+            <RefreshCw aria-hidden="true" className="h-3 w-3 opacity-80" />
+            <span>Check for updates / Reload app</span>
+          </motion.button>
+        </div>
 
         <p className="pb-2 text-center text-[11px] text-[#8E8E93]/50">
           Built by{' '}

@@ -197,6 +197,19 @@ export function useLedger(persistEnabled: boolean) {
     [touchUpdatedAt]
   );
 
+  const restoreSnapshot = useCallback(
+    (snapshot: LedgerState) => {
+      const cleanSnapshot: LedgerState = {
+        balances: { ...snapshot.balances },
+        entries: snapshot.entries.map((entry) => ({ ...entry })),
+      };
+      saveLedger(cleanSnapshot);
+      touchUpdatedAt();
+      setState(cleanSnapshot);
+    },
+    [touchUpdatedAt]
+  );
+
   const clearAllData = useCallback(() => {
     clearAllStorage();
     setLedgerUpdatedAtState(0);
@@ -231,6 +244,7 @@ export function useLedger(persistEnabled: boolean) {
     initializeStartingBalances,
     replaceLedger,
     replaceLedgerFromRemote,
+    restoreSnapshot,
     clearAllData,
     getDayEntries,
   };

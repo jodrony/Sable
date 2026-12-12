@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useLedger } from './hooks/useLedger';
 import { useCloudSync } from './hooks/useCloudSync';
+import { formatINR } from './lib/format';
 import { haptic } from './lib/haptics';
 import {
   getTabDirection,
@@ -35,13 +36,26 @@ interface ToastState {
   tone: 'neutral' | 'error';
 }
 
+interface UndoState {
+  id: number;
+  label: string;
+  snapshot: LedgerState;
+}
+
+function cloneSnapshot(state: LedgerState): LedgerState {
+  return {
+    balances: { ...state.balances },
+    entries: state.entries.map((entry) => ({ ...entry })),
+  };
+}
+
 function AppShell() {
   const [onboarded, setOnboardedState] = useState<boolean>(() => isOnboarded());
   const [lastBackupDate, setLastBackupDateState] = useState<string | null>(() =>
     getLastBackupDate()
   );
   const [toast, setToast] = useState<ToastState | null>(null);
-  const [undoEntry, setUndoEntry] = useState<LedgerEntry | null>(null);
+  const [undoState, setUndoState] = useState<UndoState | null>(null);
   const [splitPulseKey, setSplitPulseKey] = useState(0);
 
   const toastTimerRef = useRef<number | null>(null);
@@ -70,6 +84,7 @@ function AppShell() {
     initializeStartingBalances,
     replaceLedger,
     replaceLedgerFromRemote,
+    restoreSnapshot,
     clearAllData,
   } = useLedger(onboarded);
 
@@ -251,52 +266,65 @@ function AppShell() {
     triggerSplitPulse();
   };
 
+  const showUndoToast = useCallback((label: string, snapshot: LedgerState) => {
+    if (undoTimerRef.current !== null) {
+      window.clearTimeout(undoTimerRef.current);
+    }
+    setUndoState({
+      id: Date.now(),
+      label,
+      snapshot,
+    });
+    undoTimerRef.current = window.setTimeout(() => {
+      setUndoState(null);
+      undoTimerRef.current = null;
+    }, 5000);
+  }, []);
+
   const handleRepeatEntry = useCallback(
     (entry: LedgerEntry) => {
+      const snapshot = cloneSnapshot(ledgerState);
       haptic('confirm');
       repeatEntry(entry);
       triggerSplitPulse();
-      showToast(`Repeated ${entry.item}`);
+      showUndoToast(`Added ${formatINR(entry.amount)} ${entry.item}`, snapshot);
     },
-    [repeatEntry, triggerSplitPulse, showToast]
+    [ledgerState, repeatEntry, triggerSplitPulse, showUndoToast]
   );
 
   const handleSwipeDeleteEntry = useCallback(
     (entry: LedgerEntry) => {
+      const snapshot = cloneSnapshot(ledgerState);
       haptic('destructive');
       deleteEntry(entry.id);
       triggerSplitPulse();
-
-      if (undoTimerRef.current !== null) {
-        window.clearTimeout(undoTimerRef.current);
-      }
-      setUndoEntry(entry);
-      undoTimerRef.current = window.setTimeout(() => {
-        setUndoEntry(null);
-        undoTimerRef.current = null;
-      }, 4000);
+      showUndoToast(`Deleted ${entry.item}`, snapshot);
     },
-    [deleteEntry, triggerSplitPulse]
+    [ledgerState, deleteEntry, triggerSplitPulse, showUndoToast]
   );
 
-  const handleUndoDelete = useCallback(() => {
-    if (!undoEntry) return;
+  const handleUndo = useCallback(() => {
+    if (!undoState) return;
     if (undoTimerRef.current !== null) {
       window.clearTimeout(undoTimerRef.current);
       undoTimerRef.current = null;
     }
     haptic('confirm');
-    restoreEntry(undoEntry);
+    restoreSnapshot(undoState.snapshot);
     triggerSplitPulse();
-    setUndoEntry(null);
-  }, [undoEntry, restoreEntry, triggerSplitPulse]);
+    setUndoState(null);
+  }, [undoState, restoreSnapshot, triggerSplitPulse]);
 
   const handleWipeAllData = () => {
     setSettingsOpen(false);
     setEntrySheetOpen(false);
     setEditingEntry(null);
     setAdjustTarget(null);
-    setUndoEntry(null);
+    if (undoTimerRef.current !== null) {
+      window.clearTimeout(undoTimerRef.current);
+      undoTimerRef.current = null;
+    }
+    setUndoState(null);
     void wipeCloudLedger();
     clearAllData();
     setLastBackupDateState(null);
@@ -402,12 +430,21 @@ function AppShell() {
               balances={balances}
               onClose={() => setEntrySheetOpen(false)}
               onAddManual={(entry) => {
+                const snapshot = cloneSnapshot(ledgerState);
                 addEntry(entry);
                 triggerSplitPulse();
+                showUndoToast(`Added ${formatINR(entry.amount)} ${entry.item}`, snapshot);
               }}
               onAddParsed={(items) => {
+                if (items.length === 0) return;
+                const snapshot = cloneSnapshot(ledgerState);
                 addParsedEntries(items);
                 triggerSplitPulse();
+                const label =
+                  items.length === 1
+                    ? `Added ${formatINR(items[0].amount)} ${items[0].item}`
+                    : `Added ${items.length} items`;
+                showUndoToast(label, snapshot);
               }}
             />
 
@@ -415,12 +452,18 @@ function AppShell() {
               entry={editingEntry}
               onClose={() => setEditingEntry(null)}
               onSave={(entryId, patch) => {
+                const snapshot = cloneSnapshot(ledgerState);
                 updateEntry(entryId, patch);
                 triggerSplitPulse();
+                showUndoToast(`Updated ${patch.item.trim() || 'entry'}`, snapshot);
               }}
               onDelete={(entryId) => {
+                const snapshot = cloneSnapshot(ledgerState);
+                const targetName =
+                  ledgerState.entries.find((e) => e.id === entryId)?.item ?? 'entry';
                 deleteEntry(entryId);
                 triggerSplitPulse();
+                showUndoToast(`Deleted ${targetName}`, snapshot);
               }}
             />
 
@@ -482,11 +525,11 @@ function AppShell() {
         )}
       </AnimatePresence>
 
-      {/* Floating frosted Undo toast positioned right above the bottom dock (4s) */}
+      {/* Floating frosted Undo toast positioned right above the bottom dock (5s) */}
       <AnimatePresence>
-        {undoEntry && (
+        {undoState && (
           <motion.div
-            key={undoEntry.id}
+            key={undoState.id}
             role="status"
             aria-live="polite"
             initial={{ opacity: 0, y: 12 }}
@@ -496,12 +539,12 @@ function AppShell() {
             className="pointer-events-none fixed inset-x-0 bottom-24 z-[55] flex justify-center px-6"
           >
             <div className="liquid-glass-dock pointer-events-auto flex items-center gap-3 rounded-full py-2 pl-4 pr-2 text-[13px] text-[#F4F4F5]/90">
-              <span className="truncate max-w-[180px]">Deleted {undoEntry.item}</span>
+              <span className="truncate max-w-[210px]">{undoState.label}</span>
               <motion.button
                 type="button"
                 whileTap={{ scale: 0.94 }}
                 transition={TAP_SPRING}
-                onClick={handleUndoDelete}
+                onClick={handleUndo}
                 className="transform-gpu rounded-full bg-white/[0.14] px-3 py-1 text-[12px] font-semibold text-[#F4F4F5] transition-colors hover:bg-white/[0.22] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50"
               >
                 Undo

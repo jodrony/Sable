@@ -23,6 +23,20 @@ function hasNonEmptyLedger(state: LedgerState): boolean {
   );
 }
 
+function mergeEntriesPreservingAll(
+  primary: LedgerState['entries'],
+  secondary: LedgerState['entries']
+): LedgerState['entries'] {
+  const byId = new Map<string, LedgerState['entries'][number]>();
+  for (const entry of secondary) {
+    byId.set(entry.id, entry);
+  }
+  for (const entry of primary) {
+    byId.set(entry.id, entry);
+  }
+  return Array.from(byId.values()).sort((a, b) => b.createdAt - a.createdAt);
+}
+
 interface UseCloudSyncOptions {
   onboarded: boolean;
   ledgerState: LedgerState;
@@ -93,9 +107,23 @@ export function useCloudSync({
         const localIsNewer = localHasData && localTs > remote.updatedAt;
 
         if ((localIsDirty || localIsNewer) || (!remoteHasData && localHasData && remote.updatedAt === 0)) {
+          const mergedState: LedgerState =
+            remoteHasData && localHasData && localIsNewer
+              ? {
+                  balances: localNormalized.balances,
+                  entries: mergeEntriesPreservingAll(
+                    localNormalized.entries,
+                    remoteNormalized.entries
+                  ),
+                }
+              : localNormalized;
+          const mergedJson = JSON.stringify(mergedState);
           const ts = Math.max(Date.now(), localTs);
-          await saveUserLedger(uid, localNormalized, ts);
-          lastSyncedJsonRef.current = localJson;
+          await saveUserLedger(uid, mergedState, ts);
+          lastSyncedJsonRef.current = mergedJson;
+          if (mergedJson !== localJson) {
+            onRemoteLedgerRef.current(mergedState, ts, hasNonEmptyLedger(mergedState));
+          }
         } else if (remoteHasData || (!localHasData && remote.updatedAt > localTs)) {
           lastSyncedJsonRef.current = remoteJson;
           if (remoteJson !== localJson) {
