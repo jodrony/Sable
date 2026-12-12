@@ -1,4 +1,10 @@
-import type { Balances, LedgerEntry, LedgerState, PinnedItem } from '../types/ledger';
+import type {
+  Balances,
+  BuyingGoal,
+  LedgerEntry,
+  LedgerState,
+  PinnedItem,
+} from '../types/ledger';
 import { toDateKey } from './format';
 import { isValidIconKey } from './itemIcon';
 
@@ -11,6 +17,8 @@ export interface SableBackupPayload {
   balances: Balances;
   entries: LedgerEntry[];
   pinnedItems?: PinnedItem[];
+  monthlyBudget?: number | null;
+  buyingGoals?: BuyingGoal[];
 }
 
 export type BackupValidationResult =
@@ -36,6 +44,12 @@ export function createBackupPayload(
   };
   if (state.pinnedItems && state.pinnedItems.length > 0) {
     payload.pinnedItems = state.pinnedItems.map((pinned) => ({ ...pinned }));
+  }
+  if (typeof state.monthlyBudget === 'number' && Number.isFinite(state.monthlyBudget) && state.monthlyBudget > 0) {
+    payload.monthlyBudget = Math.round(state.monthlyBudget * 100) / 100;
+  }
+  if (state.buyingGoals && state.buyingGoals.length > 0) {
+    payload.buyingGoals = state.buyingGoals.map((goal) => ({ ...goal }));
   }
   return payload;
 }
@@ -179,6 +193,70 @@ export function parseAndValidateBackup(rawJson: string): BackupValidationResult 
     }
   }
 
+  let validatedMonthlyBudget: number | null | undefined;
+  if (record.monthlyBudget !== undefined) {
+    if (record.monthlyBudget === null) {
+      validatedMonthlyBudget = null;
+    } else if (
+      typeof record.monthlyBudget === 'number' &&
+      Number.isFinite(record.monthlyBudget) &&
+      record.monthlyBudget > 0
+    ) {
+      validatedMonthlyBudget = Math.round(record.monthlyBudget * 100) / 100;
+    } else {
+      return { ok: false, error: 'Invalid monthly budget in backup.' };
+    }
+  }
+
+  let validatedBuyingGoals: BuyingGoal[] | undefined;
+  if (record.buyingGoals !== undefined) {
+    if (!Array.isArray(record.buyingGoals)) {
+      return { ok: false, error: 'Invalid buying goals list in backup.' };
+    }
+    validatedBuyingGoals = [];
+    for (let i = 0; i < record.buyingGoals.length; i++) {
+      const rawGoal = record.buyingGoals[i];
+      if (!rawGoal || typeof rawGoal !== 'object' || Array.isArray(rawGoal)) {
+        return { ok: false, error: 'Invalid buying goal found in backup.' };
+      }
+      const g = rawGoal as Record<string, unknown>;
+      if (
+        typeof g.id !== 'string' ||
+        !g.id.trim() ||
+        typeof g.title !== 'string' ||
+        !g.title.trim() ||
+        typeof g.targetAmount !== 'number' ||
+        !Number.isFinite(g.targetAmount) ||
+        g.targetAmount <= 0 ||
+        typeof g.savedAmount !== 'number' ||
+        !Number.isFinite(g.savedAmount) ||
+        g.savedAmount < 0 ||
+        (g.status !== 'active' && g.status !== 'bought') ||
+        typeof g.createdAt !== 'number' ||
+        !Number.isFinite(g.createdAt)
+      ) {
+        return { ok: false, error: 'Backup contains malformed buying goal data.' };
+      }
+      const cleanGoal: BuyingGoal = {
+        id: g.id,
+        title: g.title.trim(),
+        targetAmount: Math.round(g.targetAmount * 100) / 100,
+        savedAmount: Math.round(g.savedAmount * 100) / 100,
+        status: g.status,
+        createdAt: g.createdAt,
+      };
+      if (typeof g.note === 'string' && g.note.trim()) {
+        cleanGoal.note = g.note.trim();
+      }
+      if (typeof g.boughtAt === 'number' && Number.isFinite(g.boughtAt)) {
+        cleanGoal.boughtAt = g.boughtAt;
+      } else if (g.boughtAt === null) {
+        cleanGoal.boughtAt = null;
+      }
+      validatedBuyingGoals.push(cleanGoal);
+    }
+  }
+
   const state: LedgerState = {
     balances: {
       online: Math.round(bal.online * 100) / 100,
@@ -189,6 +267,12 @@ export function parseAndValidateBackup(rawJson: string): BackupValidationResult 
   };
   if (validatedPinnedItems !== undefined) {
     state.pinnedItems = validatedPinnedItems;
+  }
+  if (validatedMonthlyBudget !== undefined) {
+    state.monthlyBudget = validatedMonthlyBudget;
+  }
+  if (validatedBuyingGoals !== undefined) {
+    state.buyingGoals = validatedBuyingGoals;
   }
 
   return {

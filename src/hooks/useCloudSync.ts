@@ -18,6 +18,8 @@ function hasNonEmptyLedger(state: LedgerState): boolean {
   return (
     state.entries.length > 0 ||
     (state.pinnedItems?.length ?? 0) > 0 ||
+    (typeof state.monthlyBudget === 'number' && state.monthlyBudget > 0) ||
+    (state.buyingGoals?.length ?? 0) > 0 ||
     state.balances.online > 0 ||
     state.balances.cash > 0 ||
     state.balances.groww > 0
@@ -136,6 +138,8 @@ export function useCloudSync({
                     remoteNormalized.entries
                   ),
                   pinnedItems: localNormalized.pinnedItems ?? [],
+                  monthlyBudget: localNormalized.monthlyBudget ?? null,
+                  buyingGoals: localNormalized.buyingGoals ?? [],
                 }
               : localNormalized;
           const mergedJson = JSON.stringify(mergedState);

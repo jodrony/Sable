@@ -145,3 +145,37 @@ test('createBackupPayload and parseAndValidateBackup round-trip pinnedItems clea
     assert.deepEqual(result.state, withPinned);
   }
 });
+
+test('createBackupPayload and parseAndValidateBackup round-trip monthlyBudget and buyingGoals', () => {
+  const withGoalsAndBudget: LedgerState = {
+    ...sampleState,
+    monthlyBudget: 6500,
+    buyingGoals: [
+      {
+        id: 'g1',
+        title: 'Headphones',
+        targetAmount: 3000,
+        savedAmount: 1500,
+        note: 'ANC over-ear',
+        status: 'active',
+        createdAt: 5000,
+        boughtAt: null,
+      },
+      {
+        id: 'g2',
+        title: 'Tripod',
+        targetAmount: 650,
+        savedAmount: 650,
+        status: 'bought',
+        createdAt: 4000,
+        boughtAt: 6000,
+      },
+    ],
+  };
+  const payload = createBackupPayload(withGoalsAndBudget, new Date(2026, 11, 13, 0, 20, 0));
+  const result = parseAndValidateBackup(JSON.stringify(payload));
+  assert.equal(result.ok, true);
+  if (result.ok) {
+    assert.deepEqual(result.state, withGoalsAndBudget);
+  }
+});

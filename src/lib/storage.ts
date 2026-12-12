@@ -10,6 +10,8 @@ export function createEmptyLedger(): LedgerState {
     balances: { online: 0, cash: 0, groww: 0 },
     entries: [],
     pinnedItems: [],
+    monthlyBudget: null,
+    buyingGoals: [],
   };
 }
 
@@ -100,6 +102,13 @@ export function loadLedger(): LedgerState {
     return {
       ...parsed,
       pinnedItems: Array.isArray(parsed.pinnedItems) ? parsed.pinnedItems : [],
+      monthlyBudget:
+        typeof parsed.monthlyBudget === 'number' &&
+        Number.isFinite(parsed.monthlyBudget) &&
+        parsed.monthlyBudget > 0
+          ? Math.round(parsed.monthlyBudget * 100) / 100
+          : null,
+      buyingGoals: Array.isArray(parsed.buyingGoals) ? parsed.buyingGoals : [],
     };
   } catch {
     return createEmptyLedger();

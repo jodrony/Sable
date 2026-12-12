@@ -1,6 +1,6 @@
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState, type FormEvent } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Pencil, X } from 'lucide-react';
 import {
   buildMonthGrid,
   formatDaySheetDate,
@@ -25,6 +25,8 @@ import { EntryRow } from './EntryRow';
 interface MonthTabProps {
   todayKey: string;
   entries: LedgerEntry[];
+  monthlyBudget?: number | null;
+  onSetMonthlyBudget?: (amount: number | null) => void;
   onSelectEntry: (entry: LedgerEntry) => void;
   onRepeatEntry?: (entry: LedgerEntry) => void;
 }
@@ -47,15 +49,24 @@ const INTENSITY_DOT_STYLES: Record<0 | 1 | 2 | 3 | 4, string> = {
   4: 'bg-[#F4F4F5]/90',
 };
 
-export function MonthTab({ todayKey, entries, onSelectEntry, onRepeatEntry }: MonthTabProps) {
+export function MonthTab({
+  todayKey,
+  entries,
+  monthlyBudget = null,
+  onSetMonthlyBudget,
+  onSelectEntry,
+  onRepeatEntry,
+}: MonthTabProps) {
   const initialDate = useMemo(() => {
     const [y, m] = todayKey.split('-').map(Number);
-    return { year: y, monthIndex: m - 1 };
+    return { year: y, monthIndex: m - 1, day: Number(todayKey.split('-')[2]) };
   }, [todayKey]);
 
   const [viewYear, setViewYear] = useState(initialDate.year);
   const [viewMonth, setViewMonth] = useState(initialDate.monthIndex);
   const [selectedDateKey, setSelectedDateKey] = useState<string | null>(null);
+  const [editingBudget, setEditingBudget] = useState(false);
+  const [budgetText, setBudgetText] = useState('');
   const lastDateKeyRef = useRef<string | null>(null);
 
   if (selectedDateKey !== null) {
@@ -106,6 +117,52 @@ export function MonthTab({ todayKey, entries, onSelectEntry, onRepeatEntry }: Mo
     setViewYear(next.getFullYear());
     setViewMonth(next.getMonth());
   };
+
+  const isViewingCurrentMonth =
+    viewYear === initialDate.year && viewMonth === initialDate.monthIndex;
+  const daysInViewedMonth = useMemo(
+    () => new Date(viewYear, viewMonth + 1, 0).getDate(),
+    [viewYear, viewMonth]
+  );
+
+  const openBudgetEditor = () => {
+    haptic('light');
+    setBudgetText(monthlyBudget ? String(monthlyBudget) : '');
+    setEditingBudget(true);
+  };
+
+  const handleSaveBudget = (e: FormEvent) => {
+    e.preventDefault();
+    if (!onSetMonthlyBudget) return;
+    const parsed = parseFloat(budgetText);
+    if (!Number.isFinite(parsed) || parsed <= 0) return;
+    haptic('confirm');
+    onSetMonthlyBudget(Math.round(parsed * 100) / 100);
+    setEditingBudget(false);
+  };
+
+  const handleClearBudget = () => {
+    if (!onSetMonthlyBudget) return;
+    haptic('light');
+    onSetMonthlyBudget(null);
+    setEditingBudget(false);
+  };
+
+  const budgetPct =
+    monthlyBudget && monthlyBudget > 0 ? (monthTotal / monthlyBudget) * 100 : 0;
+  const budgetBarColor =
+    budgetPct >= 100
+      ? 'bg-rose-400/80'
+      : budgetPct >= 80
+        ? 'bg-amber-300/80'
+        : 'bg-[#C2A878]';
+  const budgetRemaining = monthlyBudget ? Math.round((monthlyBudget - monthTotal) * 100) / 100 : 0;
+  const pacePct = isViewingCurrentMonth
+    ? Math.min(100, Math.max(0, (initialDate.day / daysInViewedMonth) * 100))
+    : null;
+  const remainingDaysInMonth = Math.max(1, daysInViewedMonth - initialDate.day + 1);
+  const perDayLeft =
+    budgetRemaining > 0 ? Math.round(budgetRemaining / remainingDaysInMonth) : 0;
 
   return (
     <section
@@ -162,7 +219,125 @@ export function MonthTab({ todayKey, entries, onSelectEntry, onRepeatEntry }: Mo
         </p>
       </div>
 
-      <div className="obsidian-surface mt-6 rounded-3xl p-3.5">
+      {/* Monthly Budget tracking card */}
+      {onSetMonthlyBudget && (
+        <div className="mt-5">
+          {editingBudget ? (
+            <form
+              onSubmit={handleSaveBudget}
+              className="obsidian-surface flex flex-col gap-2.5 rounded-3xl p-3.5"
+            >
+              <div className="flex items-center justify-between px-1">
+                <span className="text-[12.5px] font-medium text-[#8E8E93]">Monthly budget</span>
+                <button
+                  type="button"
+                  onClick={() => setEditingBudget(false)}
+                  aria-label="Close budget editor"
+                  className="flex h-6 w-6 items-center justify-center rounded-full text-[#8E8E93] hover:text-[#F4F4F5]"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              <div className="flex items-center gap-2">
+                <div className="flex min-h-[42px] flex-1 items-center gap-1 rounded-2xl border border-white/[0.09] bg-[#09090B] px-3">
+                  <span className="text-[14px] text-[#8E8E93]">₹</span>
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    step="any"
+                    min="1"
+                    value={budgetText}
+                    onChange={(e) => setBudgetText(e.target.value)}
+                    placeholder="e.g. 6000"
+                    aria-label="Monthly budget amount"
+                    autoFocus
+                    className="w-full bg-transparent text-[15px] font-medium tabular-nums text-[#F4F4F5] placeholder:text-[#8E8E93]/50 focus:outline-none"
+                  />
+                </div>
+                {monthlyBudget !== null && (
+                  <button
+                    type="button"
+                    onClick={handleClearBudget}
+                    className="min-h-[40px] rounded-2xl border border-white/[0.08] bg-white/[0.04] px-3 text-[12.5px] font-medium text-[#8E8E93] transition-colors hover:text-rose-300"
+                  >
+                    Clear
+                  </button>
+                )}
+                <button
+                  type="submit"
+                  className="min-h-[40px] rounded-2xl bg-[#F4F4F5] px-4 text-[13px] font-semibold text-[#050506] transition-colors hover:bg-white"
+                >
+                  Save
+                </button>
+              </div>
+            </form>
+          ) : monthlyBudget !== null ? (
+            <div className="obsidian-surface flex flex-col gap-2.5 rounded-3xl px-4 py-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[12.5px] font-medium text-[#8E8E93]">Monthly budget</span>
+                <button
+                  type="button"
+                  onClick={openBudgetEditor}
+                  aria-label="Edit monthly budget"
+                  className="inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[12.5px] font-medium tabular-nums text-[#F4F4F5]/90 transition-colors hover:bg-white/[0.06]"
+                >
+                  <span>
+                    {formatINR(monthTotal)}{' '}
+                    <span className="text-[#8E8E93]">/ {formatINR(monthlyBudget)}</span>
+                  </span>
+                  <Pencil aria-hidden="true" className="h-3 w-3 text-[#8E8E93]" />
+                </button>
+              </div>
+
+              <div className="relative h-1.5 w-full overflow-hidden rounded-full bg-white/[0.07]">
+                <div
+                  className={`h-full rounded-full transition-[width,background-color] duration-300 ease-out ${budgetBarColor}`}
+                  style={{ width: `${Math.min(100, Math.max(0, budgetPct))}%` }}
+                />
+                {pacePct !== null && (
+                  <span
+                    aria-hidden="true"
+                    title="Month pace"
+                    style={{ left: `${pacePct}%` }}
+                    className="absolute inset-y-0 w-[2px] -translate-x-1/2 bg-[#F4F4F5]/75"
+                  />
+                )}
+              </div>
+
+              <div className="flex items-center justify-between text-[12px] tabular-nums">
+                <span
+                  className={
+                    budgetRemaining < 0 ? 'font-medium text-rose-300/90' : 'text-[#8E8E93]'
+                  }
+                >
+                  {budgetRemaining >= 0
+                    ? `${formatINR(budgetRemaining)} remaining`
+                    : `Over by ${formatINR(Math.abs(budgetRemaining))}`}
+                </span>
+                {isViewingCurrentMonth && (
+                  <span className="text-[#8E8E93]/85">
+                    {formatINR(perDayLeft)}/day left
+                  </span>
+                )}
+              </div>
+            </div>
+          ) : (
+            <div className="flex justify-center">
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.96 }}
+                transition={TAP_SPRING}
+                onClick={openBudgetEditor}
+                className="liquid-glass-subtle transform-gpu inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-[12.5px] font-medium text-[#8E8E93] transition-colors hover:border-white/[0.16] hover:text-[#F4F4F5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+              >
+                <span>Set monthly budget</span>
+              </motion.button>
+            </div>
+          )}
+        </div>
+      )}
+
+      <div className="obsidian-surface mt-5 rounded-3xl p-3.5">
         <div className="grid grid-cols-7 gap-1 pb-2.5">
           {WEEKDAYS.map((day, idx) => (
             <span

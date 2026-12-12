@@ -3,9 +3,11 @@ import type {
   AccountKey,
   BalanceAdjustMode,
   Balances,
+  BuyingGoal,
   LedgerEntry,
   LedgerState,
   ParsedNoteItem,
+  PaymentSource,
   PinnedItem,
 } from '../types/ledger';
 import { toDateKey } from '../lib/format';
@@ -88,6 +90,17 @@ export function useLedger(persistEnabled: boolean) {
   );
 
   const pinnedItems = state.pinnedItems ?? [];
+  const monthlyBudget =
+    typeof state.monthlyBudget === 'number' && state.monthlyBudget > 0
+      ? state.monthlyBudget
+      : null;
+  const buyingGoals = state.buyingGoals ?? [];
+
+  const preserveExtras = (prev: LedgerState) => ({
+    pinnedItems: prev.pinnedItems ?? [],
+    monthlyBudget: prev.monthlyBudget ?? null,
+    buyingGoals: prev.buyingGoals ?? [],
+  });
 
   const addEntry = useCallback(
     (input: Omit<NewEntryInput, 'date'> & { date?: string }) => {
@@ -95,7 +108,7 @@ export function useLedger(persistEnabled: boolean) {
       touchUpdatedAt();
       setState((prev) => ({
         ...applyEntriesToState(prev, [{ ...input, date: targetDate }], makeEntryId),
-        pinnedItems: prev.pinnedItems ?? [],
+        ...preserveExtras(prev),
       }));
     },
     [todayKey, touchUpdatedAt]
@@ -120,7 +133,7 @@ export function useLedger(persistEnabled: boolean) {
           ],
           makeEntryId
         ),
-        pinnedItems: prev.pinnedItems ?? [],
+        ...preserveExtras(prev),
       }));
     },
     [todayKey, touchUpdatedAt]
@@ -136,7 +149,7 @@ export function useLedger(persistEnabled: boolean) {
           items.map((item) => ({ ...item, date: targetDate })),
           makeEntryId
         ),
-        pinnedItems: prev.pinnedItems ?? [],
+        ...preserveExtras(prev),
       }));
     },
     [todayKey, touchUpdatedAt]
@@ -147,7 +160,7 @@ export function useLedger(persistEnabled: boolean) {
       touchUpdatedAt();
       setState((prev) => ({
         ...updateEntryInState(prev, entryId, patch),
-        pinnedItems: prev.pinnedItems ?? [],
+        ...preserveExtras(prev),
       }));
     },
     [touchUpdatedAt]
@@ -158,7 +171,7 @@ export function useLedger(persistEnabled: boolean) {
       touchUpdatedAt();
       setState((prev) => ({
         ...deleteEntryFromState(prev, entryId),
-        pinnedItems: prev.pinnedItems ?? [],
+        ...preserveExtras(prev),
       }));
     },
     [touchUpdatedAt]
@@ -169,7 +182,7 @@ export function useLedger(persistEnabled: boolean) {
       touchUpdatedAt();
       setState((prev) => ({
         ...restoreEntryInState(prev, entry),
-        pinnedItems: prev.pinnedItems ?? [],
+        ...preserveExtras(prev),
       }));
     },
     [touchUpdatedAt]
@@ -180,7 +193,157 @@ export function useLedger(persistEnabled: boolean) {
       touchUpdatedAt();
       setState((prev) => ({
         ...adjustBalanceInState(prev, account, mode, amount),
-        pinnedItems: prev.pinnedItems ?? [],
+        ...preserveExtras(prev),
+      }));
+    },
+    [touchUpdatedAt]
+  );
+
+  const setMonthlyBudget = useCallback(
+    (amount: number | null) => {
+      const cleanBudget =
+        typeof amount === 'number' && Number.isFinite(amount) && amount > 0
+          ? Math.round(amount * 100) / 100
+          : null;
+      touchUpdatedAt();
+      setState((prev) => ({
+        ...prev,
+        monthlyBudget: cleanBudget,
+      }));
+    },
+    [touchUpdatedAt]
+  );
+
+  const addBuyingGoal = useCallback(
+    (input: { title: string; targetAmount: number; savedAmount?: number; note?: string }) => {
+      const cleanTitle = input.title.trim();
+      const target = Math.round(input.targetAmount * 100) / 100;
+      if (!cleanTitle || !Number.isFinite(target) || target <= 0) return;
+      const saved =
+        typeof input.savedAmount === 'number' && Number.isFinite(input.savedAmount) && input.savedAmount >= 0
+          ? Math.round(input.savedAmount * 100) / 100
+          : 0;
+      const newGoal: BuyingGoal = {
+        id: makeEntryId(),
+        title: cleanTitle,
+        targetAmount: target,
+        savedAmount: saved,
+        status: 'active',
+        createdAt: Date.now(),
+        boughtAt: null,
+      };
+      if (input.note?.trim()) {
+        newGoal.note = input.note.trim();
+      }
+      touchUpdatedAt();
+      setState((prev) => ({
+        ...prev,
+        buyingGoals: [newGoal, ...(prev.buyingGoals ?? [])],
+      }));
+    },
+    [touchUpdatedAt]
+  );
+
+  const updateBuyingGoal = useCallback(
+    (
+      goalId: string,
+      patch: { title: string; targetAmount: number; savedAmount: number; note?: string }
+    ) => {
+      const cleanTitle = patch.title.trim();
+      const target = Math.round(patch.targetAmount * 100) / 100;
+      const saved = Math.max(0, Math.round(patch.savedAmount * 100) / 100);
+      if (!cleanTitle || !Number.isFinite(target) || target <= 0) return;
+      touchUpdatedAt();
+      setState((prev) => ({
+        ...prev,
+        buyingGoals: (prev.buyingGoals ?? []).map((goal) => {
+          if (goal.id !== goalId) return goal;
+          const nextGoal: BuyingGoal = {
+            ...goal,
+            title: cleanTitle,
+            targetAmount: target,
+            savedAmount: saved,
+          };
+          if (patch.note?.trim()) {
+            nextGoal.note = patch.note.trim();
+          } else {
+            delete nextGoal.note;
+          }
+          return nextGoal;
+        }),
+      }));
+    },
+    [touchUpdatedAt]
+  );
+
+  const adjustGoalSaved = useCallback(
+    (goalId: string, delta: number) => {
+      if (!Number.isFinite(delta) || delta === 0) return;
+      touchUpdatedAt();
+      setState((prev) => ({
+        ...prev,
+        buyingGoals: (prev.buyingGoals ?? []).map((goal) => {
+          if (goal.id !== goalId) return goal;
+          const nextSaved = Math.max(0, Math.round((goal.savedAmount + delta) * 100) / 100);
+          return { ...goal, savedAmount: nextSaved };
+        }),
+      }));
+    },
+    [touchUpdatedAt]
+  );
+
+  const markGoalBought = useCallback(
+    (goalId: string, spendSource?: PaymentSource | null) => {
+      touchUpdatedAt();
+      setState((prev) => {
+        const goals = prev.buyingGoals ?? [];
+        const targetGoal = goals.find((g) => g.id === goalId);
+        if (!targetGoal) return prev;
+
+        const now = Date.now();
+        const updatedGoals = goals.map((g) =>
+          g.id === goalId ? { ...g, status: 'bought' as const, boughtAt: now } : g
+        );
+
+        if (spendSource === 'cash' || spendSource === 'online') {
+          const nextLedger = applyEntriesToState(
+            prev,
+            [
+              {
+                item: targetGoal.title,
+                amount: targetGoal.targetAmount,
+                source: spendSource,
+                type: 'spend',
+                date: todayKey,
+                isOneOff: true,
+              },
+            ],
+            makeEntryId,
+            now
+          );
+          return {
+            ...nextLedger,
+            pinnedItems: prev.pinnedItems ?? [],
+            monthlyBudget: prev.monthlyBudget ?? null,
+            buyingGoals: updatedGoals,
+          };
+        }
+
+        return {
+          ...prev,
+          buyingGoals: updatedGoals,
+        };
+      });
+    },
+    [todayKey, touchUpdatedAt]
+  );
+
+  const deleteBuyingGoal = useCallback(
+    (goalId: string) => {
+      touchUpdatedAt();
+      setState((prev) => ({
+        ...prev,
+        buyingGoals: (prev.buyingGoals ?? []).filter((g) => g.id !== goalId),
       }));
     },
     [touchUpdatedAt]
@@ -231,6 +394,8 @@ export function useLedger(persistEnabled: boolean) {
         },
         entries: [],
         pinnedItems: [],
+        monthlyBudget: null,
+        buyingGoals: [],
       };
       saveLedger(cleanState);
       touchUpdatedAt();
@@ -244,6 +409,8 @@ export function useLedger(persistEnabled: boolean) {
       const normalized: LedgerState = {
         ...nextState,
         pinnedItems: nextState.pinnedItems ?? [],
+        monthlyBudget: nextState.monthlyBudget ?? null,
+        buyingGoals: nextState.buyingGoals ?? [],
       };
       saveLedger(normalized);
       touchUpdatedAt();
@@ -257,6 +424,8 @@ export function useLedger(persistEnabled: boolean) {
       const normalized: LedgerState = {
         ...nextState,
         pinnedItems: nextState.pinnedItems ?? [],
+        monthlyBudget: nextState.monthlyBudget ?? null,
+        buyingGoals: nextState.buyingGoals ?? [],
       };
       saveLedger(normalized);
       touchUpdatedAt(remoteUpdatedAt);
@@ -271,6 +440,8 @@ export function useLedger(persistEnabled: boolean) {
         balances: { ...snapshot.balances },
         entries: snapshot.entries.map((entry) => ({ ...entry })),
         pinnedItems: (snapshot.pinnedItems ?? []).map((p) => ({ ...p })),
+        monthlyBudget: snapshot.monthlyBudget ?? null,
+        buyingGoals: (snapshot.buyingGoals ?? []).map((g) => ({ ...g })),
       };
       saveLedger(cleanSnapshot);
       touchUpdatedAt();
@@ -304,6 +475,8 @@ export function useLedger(persistEnabled: boolean) {
     topItems,
     frequentChips,
     pinnedItems,
+    monthlyBudget,
+    buyingGoals,
     categoryBreakdown,
     addEntry,
     repeatEntry,
@@ -312,6 +485,12 @@ export function useLedger(persistEnabled: boolean) {
     deleteEntry,
     restoreEntry,
     adjustBalance,
+    setMonthlyBudget,
+    addBuyingGoal,
+    updateBuyingGoal,
+    adjustGoalSaved,
+    markGoalBought,
+    deleteBuyingGoal,
     addPinnedItem,
     deletePinnedItem,
     initializeStartingBalances,

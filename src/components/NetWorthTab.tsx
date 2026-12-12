@@ -1,12 +1,13 @@
 import { useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ChevronDown, Pencil } from 'lucide-react';
+import { Check, ChevronDown, Pencil, Plus, Trash2 } from 'lucide-react';
 import { formatINR } from '../lib/format';
 import { haptic } from '../lib/haptics';
 import { TAB_SPRING, TAP_SPRING } from '../lib/motion';
 import type {
   AccountKey,
   Balances,
+  BuyingGoal,
   CategoryKey,
   CategorySummary,
   LedgerEntry,
@@ -24,8 +25,14 @@ interface NetWorthTabProps {
   balances: Balances;
   topItems: TopItemSummary[];
   categoryBreakdown: CategorySummary[];
+  buyingGoals?: BuyingGoal[];
   onAdjustAccount: (account: AccountKey) => void;
   onSelectEntry: (entry: LedgerEntry) => void;
+  onAddGoal?: () => void;
+  onEditGoal?: (goal: BuyingGoal) => void;
+  onAdjustGoalSaved?: (goal: BuyingGoal) => void;
+  onMarkGoalBought?: (goal: BuyingGoal) => void;
+  onDeleteGoal?: (goalId: string) => void;
 }
 
 export function NetWorthTab({
@@ -34,8 +41,14 @@ export function NetWorthTab({
   balances,
   topItems,
   categoryBreakdown,
+  buyingGoals = [],
   onAdjustAccount,
   onSelectEntry,
+  onAddGoal,
+  onEditGoal,
+  onAdjustGoalSaved,
+  onMarkGoalBought,
+  onDeleteGoal,
 }: NetWorthTabProps) {
   const [vaultRevealed, setVaultRevealed] = useState(false);
   const [[breakdownView, viewDirection], setBreakdownState] = useState<[BreakdownView, number]>([
@@ -43,6 +56,10 @@ export function NetWorthTab({
     1,
   ]);
   const [expandedCategory, setExpandedCategory] = useState<CategoryKey | null>(null);
+  const [showBoughtGoals, setShowBoughtGoals] = useState(false);
+
+  const activeGoals = buyingGoals.filter((g) => g.status === 'active');
+  const boughtGoals = buyingGoals.filter((g) => g.status === 'bought');
 
   const longPressTimerRef = useRef<number | null>(null);
   const didLongPressRef = useRef(false);
@@ -302,7 +319,7 @@ export function NetWorthTab({
         </motion.div>
       </div>
 
-      <div className="mt-auto flex flex-col items-center pt-7">
+      <div className="mt-7 flex flex-col items-center">
         <div className="liquid-glass-subtle transform-gpu inline-flex items-center gap-1 rounded-full pl-4 pr-1.5 py-1">
           <motion.button
             type="button"
@@ -362,6 +379,193 @@ export function NetWorthTab({
           )}
         </AnimatePresence>
       </div>
+
+      {/* Buying Goals section */}
+      {onAddGoal && (
+        <div className="mt-7" aria-label="Buying goals">
+          <div className="mb-3 flex items-center justify-between px-1">
+            <h2 className="text-[14px] font-medium text-[#8E8E93]">Buying Goals</h2>
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.95 }}
+              transition={TAP_SPRING}
+              onClick={() => {
+                haptic('light');
+                onAddGoal();
+              }}
+              className="liquid-glass-subtle transform-gpu inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-[12px] font-medium text-[#F4F4F5]/90 transition-colors hover:border-white/[0.16] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+            >
+              <Plus aria-hidden="true" className="h-3.5 w-3.5" />
+              <span>Add goal</span>
+            </motion.button>
+          </div>
+
+          {activeGoals.length > 0 ? (
+            <div className="flex flex-col gap-2.5">
+              {activeGoals.map((goal) => {
+                const pct = Math.min(
+                  100,
+                  Math.round((goal.savedAmount / goal.targetAmount) * 100)
+                );
+                const remaining = Math.max(0, goal.targetAmount - goal.savedAmount);
+                const isReady = goal.savedAmount >= goal.targetAmount || spendable >= remaining;
+
+                return (
+                  <div
+                    key={goal.id}
+                    className="obsidian-surface flex flex-col gap-2.5 rounded-3xl px-4 py-3.5"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="truncate text-[15px] font-medium text-[#F4F4F5]/92">
+                            {goal.title}
+                          </span>
+                          {isReady && (
+                            <span className="rounded-full border border-[#C2A878]/30 bg-[#C2A878]/12 px-2 py-[2px] text-[10.5px] font-medium leading-none text-[#E2C89A]">
+                              Ready to buy
+                            </span>
+                          )}
+                        </div>
+                        {goal.note && (
+                          <p className="mt-0.5 truncate text-[12px] text-[#8E8E93]">
+                            {goal.note}
+                          </p>
+                        )}
+                      </div>
+
+                      <span className="shrink-0 text-[15px] font-semibold tabular-nums text-[#F4F4F5]">
+                        {formatINR(goal.targetAmount)}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between text-[12px] tabular-nums text-[#8E8E93]">
+                      <span>Saved {formatINR(goal.savedAmount)}</span>
+                      <span>{pct}%</span>
+                    </div>
+
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/[0.06]">
+                      <div
+                        className="h-full rounded-full bg-[#C2A878] transition-[width] duration-300 ease-out"
+                        style={{ width: `${Math.max(pct, goal.savedAmount > 0 ? 3 : 0)}%` }}
+                      />
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 pt-0.5">
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            haptic('light');
+                            onAdjustGoalSaved?.(goal);
+                          }}
+                          className="rounded-full border border-white/[0.08] bg-white/[0.04] px-3 py-1 text-[11.5px] font-medium text-[#F4F4F5]/85 transition-colors hover:bg-white/[0.09]"
+                        >
+                          + Save / Update
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            haptic('light');
+                            onMarkGoalBought?.(goal);
+                          }}
+                          className="inline-flex items-center gap-1 rounded-full border border-white/[0.08] bg-white/[0.04] px-3 py-1 text-[11.5px] font-medium text-[#8E8E93] transition-colors hover:bg-white/[0.09] hover:text-[#F4F4F5]"
+                        >
+                          <Check aria-hidden="true" className="h-3 w-3" />
+                          <span>Mark as bought</span>
+                        </button>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          haptic('light');
+                          onEditGoal?.(goal);
+                        }}
+                        aria-label={`Edit ${goal.title}`}
+                        className="flex h-7 w-7 items-center justify-center rounded-full text-[#8E8E93]/75 transition-colors hover:bg-white/[0.06] hover:text-[#F4F4F5]"
+                      >
+                        <Pencil aria-hidden="true" className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="obsidian-surface rounded-3xl px-4 py-5 text-center">
+              <p className="text-[13px] text-[#8E8E93]/75">
+                No active buying goals yet.
+              </p>
+            </div>
+          )}
+
+          {boughtGoals.length > 0 && (
+            <div className="mt-3">
+              <button
+                type="button"
+                onClick={() => {
+                  haptic('light');
+                  setShowBoughtGoals((prev) => !prev);
+                }}
+                className="flex w-full items-center justify-between rounded-2xl px-2 py-1.5 text-[12.5px] font-medium text-[#8E8E93] transition-colors hover:text-[#F4F4F5]"
+              >
+                <span>Bought ({boughtGoals.length})</span>
+                <ChevronDown
+                  aria-hidden="true"
+                  className={`h-3.5 w-3.5 transition-transform duration-200 ${
+                    showBoughtGoals ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
+
+              <AnimatePresence initial={false}>
+                {showBoughtGoals && (
+                  <motion.div
+                    initial={{ height: 0, opacity: 0 }}
+                    animate={{ height: 'auto', opacity: 1 }}
+                    exit={{ height: 0, opacity: 0 }}
+                    transition={TAB_SPRING}
+                    className="overflow-hidden"
+                  >
+                    <div className="obsidian-surface mt-1.5 divide-y divide-white/[0.06] rounded-3xl px-4 py-1">
+                      {boughtGoals.map((goal) => (
+                        <div
+                          key={goal.id}
+                          className="flex min-h-[46px] items-center justify-between gap-3 py-2"
+                        >
+                          <div className="min-w-0">
+                            <span className="block truncate text-[13.5px] text-[#8E8E93] line-through">
+                              {goal.title}
+                            </span>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-2.5">
+                            <span className="text-[13.5px] tabular-nums text-[#8E8E93]">
+                              {formatINR(goal.targetAmount)}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                haptic('light');
+                                onDeleteGoal?.(goal.id);
+                              }}
+                              aria-label={`Delete ${goal.title}`}
+                              className="flex h-7 w-7 items-center justify-center rounded-full text-[#8E8E93]/60 transition-colors hover:bg-rose-500/15 hover:text-rose-300"
+                            >
+                              <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          )}
+        </div>
+      )}
     </section>
   );
 }

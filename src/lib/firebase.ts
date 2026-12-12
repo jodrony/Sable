@@ -20,7 +20,13 @@ import {
   type Firestore,
   type Unsubscribe,
 } from 'firebase/firestore';
-import type { Balances, LedgerEntry, LedgerState, PinnedItem } from '../types/ledger';
+import type {
+  Balances,
+  BuyingGoal,
+  LedgerEntry,
+  LedgerState,
+  PinnedItem,
+} from '../types/ledger';
 import { isValidIconKey } from './itemIcon';
 
 const coreConfig = {
@@ -232,11 +238,74 @@ function sanitizePinnedItemsFromRemote(raw: unknown): PinnedItem[] {
   return list;
 }
 
+function sanitizeMonthlyBudget(raw: unknown): number | null {
+  if (typeof raw !== 'number' || !Number.isFinite(raw) || raw <= 0) return null;
+  return Math.round(raw * 100) / 100;
+}
+
+function sanitizeGoalForWrite(goal: BuyingGoal): BuyingGoal {
+  const clean: BuyingGoal = {
+    id: goal.id,
+    title: goal.title.trim(),
+    targetAmount: Math.round(goal.targetAmount * 100) / 100,
+    savedAmount: Math.max(0, Math.round(goal.savedAmount * 100) / 100),
+    status: goal.status,
+    createdAt: goal.createdAt,
+    boughtAt: typeof goal.boughtAt === 'number' && Number.isFinite(goal.boughtAt) ? goal.boughtAt : null,
+  };
+  if (typeof goal.note === 'string' && goal.note.trim()) {
+    clean.note = goal.note.trim();
+  }
+  return clean;
+}
+
+function sanitizeGoalsFromRemote(raw: unknown): BuyingGoal[] {
+  if (!Array.isArray(raw)) return [];
+  const goals: BuyingGoal[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const g = item as Record<string, unknown>;
+    if (
+      typeof g.id !== 'string' ||
+      !g.id.trim() ||
+      typeof g.title !== 'string' ||
+      !g.title.trim() ||
+      typeof g.targetAmount !== 'number' ||
+      !Number.isFinite(g.targetAmount) ||
+      g.targetAmount <= 0 ||
+      typeof g.savedAmount !== 'number' ||
+      !Number.isFinite(g.savedAmount) ||
+      g.savedAmount < 0 ||
+      (g.status !== 'active' && g.status !== 'bought') ||
+      typeof g.createdAt !== 'number' ||
+      !Number.isFinite(g.createdAt)
+    ) {
+      continue;
+    }
+    const clean: BuyingGoal = {
+      id: g.id,
+      title: g.title.trim(),
+      targetAmount: Math.round(g.targetAmount * 100) / 100,
+      savedAmount: Math.round(g.savedAmount * 100) / 100,
+      status: g.status,
+      createdAt: g.createdAt,
+      boughtAt: typeof g.boughtAt === 'number' && Number.isFinite(g.boughtAt) ? g.boughtAt : null,
+    };
+    if (typeof g.note === 'string' && g.note.trim()) {
+      clean.note = g.note.trim();
+    }
+    goals.push(clean);
+  }
+  return goals;
+}
+
 export function normalizeLedgerForSync(state: LedgerState): LedgerState {
   return {
     balances: sanitizeBalances(state.balances),
     entries: state.entries.map(sanitizeEntryForWrite),
     pinnedItems: (state.pinnedItems ?? []).map(sanitizePinnedItemForWrite),
+    monthlyBudget: sanitizeMonthlyBudget(state.monthlyBudget),
+    buyingGoals: (state.buyingGoals ?? []).map(sanitizeGoalForWrite),
   };
 }
 
@@ -294,6 +363,8 @@ export async function fetchUserLedger(
       balances: sanitizeBalances(data?.balances),
       entries: sanitizeEntriesFromRemote(data?.entries),
       pinnedItems: sanitizePinnedItemsFromRemote(data?.pinnedItems),
+      monthlyBudget: sanitizeMonthlyBudget(data?.monthlyBudget),
+      buyingGoals: sanitizeGoalsFromRemote(data?.buyingGoals),
     },
     updatedAt,
   };
@@ -314,6 +385,8 @@ export async function saveUserLedger(
       balances: clean.balances,
       entries: clean.entries,
       pinnedItems: clean.pinnedItems ?? [],
+      monthlyBudget: clean.monthlyBudget ?? null,
+      buyingGoals: clean.buyingGoals ?? [],
       updatedAt,
     },
     { merge: true }
@@ -343,6 +416,8 @@ export function subscribeUserLedger(
           balances: sanitizeBalances(data?.balances),
           entries: sanitizeEntriesFromRemote(data?.entries),
           pinnedItems: sanitizePinnedItemsFromRemote(data?.pinnedItems),
+          monthlyBudget: sanitizeMonthlyBudget(data?.monthlyBudget),
+          buyingGoals: sanitizeGoalsFromRemote(data?.buyingGoals),
         },
         updatedAt,
         fromCache: snap.metadata.fromCache,

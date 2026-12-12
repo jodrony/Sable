@@ -39,6 +39,7 @@ import { EditEntrySheet } from './components/EditEntrySheet';
 import { BalanceAdjustSheet } from './components/BalanceAdjustSheet';
 import { SettingsSheet } from './components/SettingsSheet';
 import { SavedItemsDrawer } from './components/SavedItemsDrawer';
+import { GoalSheet, type GoalSheetRequest } from './components/GoalSheet';
 import { WelcomeFlow } from './components/WelcomeFlow';
 import { SheetDepthProvider, useSheetDepth } from './components/glass/SheetDepthContext';
 
@@ -50,6 +51,9 @@ function cloneSnapshot(state: LedgerState): LedgerState {
   return {
     balances: { ...state.balances },
     entries: state.entries.map((entry) => ({ ...entry })),
+    pinnedItems: (state.pinnedItems ?? []).map((p) => ({ ...p })),
+    monthlyBudget: state.monthlyBudget ?? null,
+    buyingGoals: (state.buyingGoals ?? []).map((g) => ({ ...g })),
   };
 }
 
@@ -77,6 +81,8 @@ function AppShell() {
     topItems,
     frequentChips,
     pinnedItems,
+    monthlyBudget,
+    buyingGoals,
     categoryBreakdown,
     addEntry,
     repeatEntry,
@@ -84,6 +90,12 @@ function AppShell() {
     updateEntry,
     deleteEntry,
     adjustBalance,
+    setMonthlyBudget,
+    addBuyingGoal,
+    updateBuyingGoal,
+    adjustGoalSaved,
+    markGoalBought,
+    deleteBuyingGoal,
     addPinnedItem,
     deletePinnedItem,
     initializeStartingBalances,
@@ -105,6 +117,7 @@ function AppShell() {
   } | null>(null);
   const [savedItemsOpen, setSavedItemsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [goalSheetRequest, setGoalSheetRequest] = useState<GoalSheetRequest>(null);
   const [editingEntry, setEditingEntry] = useState<LedgerEntry | null>(null);
   const [adjustTarget, setAdjustTarget] = useState<AccountKey | 'spendable' | null>(null);
 
@@ -224,6 +237,7 @@ function AppShell() {
     entrySheetOpen ||
     savedItemsOpen ||
     settingsOpen ||
+    goalSheetRequest !== null ||
     editingEntry !== null ||
     adjustTarget !== null;
   const targetHistoryDepth = onboarded
@@ -238,6 +252,7 @@ function AppShell() {
     entrySheetOpen,
     savedItemsOpen,
     settingsOpen,
+    goalSheetRequest,
     editingEntry,
     adjustTarget,
   });
@@ -246,6 +261,7 @@ function AppShell() {
     entrySheetOpen,
     savedItemsOpen,
     settingsOpen,
+    goalSheetRequest,
     editingEntry,
     adjustTarget,
   };
@@ -283,6 +299,10 @@ function AppShell() {
       }
       if (ctx.adjustTarget !== null) {
         setAdjustTarget(null);
+        return;
+      }
+      if (ctx.goalSheetRequest !== null) {
+        setGoalSheetRequest(null);
         return;
       }
       if (ctx.entrySheetOpen) {
@@ -415,9 +435,30 @@ function AppShell() {
     [ledgerState, addEntry, triggerSplitPulse, showUndoToast]
   );
 
+  const handleMarkGoalBought = useCallback(
+    (goalId: string, spendSource?: PaymentSource | null) => {
+      const targetGoal = buyingGoals.find((g) => g.id === goalId);
+      const snapshot = cloneSnapshot(ledgerState);
+      haptic('confirm');
+      markGoalBought(goalId, spendSource);
+      if (spendSource === 'cash' || spendSource === 'online') {
+        triggerSplitPulse();
+      }
+      if (targetGoal) {
+        const msg =
+          spendSource === 'cash' || spendSource === 'online'
+            ? `Bought ${targetGoal.title} (${formatINR(targetGoal.targetAmount)})`
+            : `Marked ${targetGoal.title} as bought`;
+        showUndoToast(msg, snapshot);
+      }
+    },
+    [buyingGoals, ledgerState, markGoalBought, triggerSplitPulse, showUndoToast]
+  );
+
   const handleWipeAllData = () => {
     setSettingsOpen(false);
     setSavedItemsOpen(false);
+    setGoalSheetRequest(null);
     setEntrySheetOpen(false);
     setEntryInitialDraft(null);
     setEditingEntry(null);
@@ -501,6 +542,8 @@ function AppShell() {
                       <MonthTab
                         todayKey={todayKey}
                         entries={entries}
+                        monthlyBudget={monthlyBudget}
+                        onSetMonthlyBudget={setMonthlyBudget}
                         onSelectEntry={setEditingEntry}
                         onRepeatEntry={handleRepeatEntry}
                       />
@@ -513,8 +556,20 @@ function AppShell() {
                         balances={balances}
                         topItems={topItems}
                         categoryBreakdown={categoryBreakdown}
+                        buyingGoals={buyingGoals}
                         onAdjustAccount={(account) => setAdjustTarget(account)}
                         onSelectEntry={setEditingEntry}
+                        onAddGoal={() => setGoalSheetRequest({ mode: 'create' })}
+                        onEditGoal={(goal) => setGoalSheetRequest({ mode: 'edit', goal })}
+                        onAdjustGoalSaved={(goal) => setGoalSheetRequest({ mode: 'adjust', goal })}
+                        onMarkGoalBought={(goal) => setGoalSheetRequest({ mode: 'buy', goal })}
+                        onDeleteGoal={(goalId) => {
+                          const snapshot = cloneSnapshot(ledgerState);
+                          const deletedTitle =
+                            buyingGoals.find((g) => g.id === goalId)?.title ?? 'goal';
+                          deleteBuyingGoal(goalId);
+                          showUndoToast(`Deleted ${deletedTitle}`, snapshot);
+                        }}
                       />
                     )}
                   </motion.div>
@@ -585,6 +640,16 @@ function AppShell() {
               onSelectPinned={handleSelectPinnedItem}
               onAddPinned={addPinnedItem}
               onDeletePinned={deletePinnedItem}
+            />
+
+            <GoalSheet
+              request={goalSheetRequest}
+              onClose={() => setGoalSheetRequest(null)}
+              onCreate={addBuyingGoal}
+              onUpdate={updateBuyingGoal}
+              onAdjustSaved={adjustGoalSaved}
+              onMarkBought={handleMarkGoalBought}
+              onDelete={deleteBuyingGoal}
             />
 
             <BalanceAdjustSheet

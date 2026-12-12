@@ -15,6 +15,19 @@ export interface PinnedItem {
   createdAt: number;
 }
 
+export type BuyingGoalStatus = 'active' | 'bought';
+
+export interface BuyingGoal {
+  id: string;
+  title: string;
+  targetAmount: number;
+  savedAmount: number;
+  note?: string;
+  status: BuyingGoalStatus;
+  createdAt: number;
+  boughtAt?: number | null;
+}
+
 export type ActiveTab = 'today' | 'month' | 'networth';
 
 export type BalanceAdjustMode = 'add' | 'deduct' | 'set';
@@ -68,6 +81,8 @@ export interface LedgerState {
   balances: Balances;
   entries: LedgerEntry[];
   pinnedItems?: PinnedItem[];
+  monthlyBudget?: number | null;
+  buyingGoals?: BuyingGoal[];
 }
 
 export interface ParsedNoteItem {
