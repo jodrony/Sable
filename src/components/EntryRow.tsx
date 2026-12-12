@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useRef, type KeyboardEvent } from 'react';
 import { animate, motion, useMotionValue, useTransform, type PanInfo } from 'motion/react';
 import { RotateCw, Trash2 } from 'lucide-react';
 import { formatINR } from '../lib/format';
@@ -58,9 +58,16 @@ export function EntryRow({
     onSelect(entry);
   };
 
+  const handleKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      handleClick();
+    }
+  };
+
   const rowContent = (
     <>
-      <span className="flex min-w-0 items-center gap-3 pr-4">
+      <span className="flex min-w-0 items-center gap-3 pr-3">
         <ItemBadgeIcon name={entry.item} icon={entry.icon} isOneOff={entry.isOneOff} />
         <span className="flex min-w-0 items-center gap-2">
           <span className="truncate text-[15px] font-normal text-[#F4F4F5]/90 transition-colors group-hover:text-[#F4F4F5]">
@@ -74,7 +81,7 @@ export function EntryRow({
         </span>
       </span>
 
-      <span className="flex shrink-0 items-center gap-2.5">
+      <span className="flex shrink-0 items-center gap-2">
         <span className="text-[15px] font-medium tabular-nums text-[#F4F4F5]">
           {formatINR(entry.amount)}
         </span>
@@ -85,14 +92,32 @@ export function EntryRow({
           }`}
         />
         <span className="sr-only">{isOnline ? 'Online' : 'Cash'}</span>
+        {onRepeat && (
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.9 }}
+            transition={TAP_SPRING}
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              onRepeat(entry);
+            }}
+            aria-label={`Repeat ${entry.item} ${formatINR(entry.amount)}`}
+            title={`Repeat ${entry.item}`}
+            className="transform-gpu ml-0.5 flex h-7 w-7 items-center justify-center rounded-full border border-white/[0.06] bg-white/[0.03] text-[#8E8E93]/85 transition-colors hover:border-white/[0.14] hover:bg-white/[0.08] hover:text-[#F4F4F5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+          >
+            <RotateCw aria-hidden="true" className="h-3.5 w-3.5" />
+          </motion.button>
+        )}
       </span>
     </>
   );
 
   if (!swipeEnabled) {
     return (
-      <motion.button
-        type="button"
+      <motion.div
+        role="button"
+        tabIndex={0}
         initial={{ opacity: 0, y: -10 }}
         animate={{ opacity: 1, y: 0 }}
         exit={{ opacity: 0, y: -6 }}
@@ -103,11 +128,12 @@ export function EntryRow({
         }}
         whileTap={{ scale: 0.96 }}
         onClick={handleClick}
+        onKeyDown={handleKeyDown}
         aria-label={`${entry.item}${entry.isOneOff ? ', one-off' : ''}, ${formatINR(entry.amount)}, ${isOnline ? 'Online' : 'Cash'}`}
-        className="transform-gpu will-change-transform group flex min-h-[52px] w-full items-center justify-between py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/30 rounded-2xl"
+        className="transform-gpu will-change-transform group flex min-h-[52px] w-full cursor-pointer items-center justify-between py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/30 rounded-2xl"
       >
         {rowContent}
-      </motion.button>
+      </motion.div>
     );
   }
 
@@ -148,8 +174,9 @@ export function EntryRow({
       </motion.div>
 
       {/* Draggable foreground row */}
-      <motion.button
-        type="button"
+      <motion.div
+        role="button"
+        tabIndex={0}
         drag="x"
         dragDirectionLock
         dragConstraints={{ left: -104, right: 104 }}
@@ -160,11 +187,12 @@ export function EntryRow({
         whileTap={{ scale: 0.985 }}
         transition={{ scale: TAP_SPRING }}
         onClick={handleClick}
+        onKeyDown={handleKeyDown}
         aria-label={`${entry.item}${entry.isOneOff ? ', one-off' : ''}, ${formatINR(entry.amount)}, ${isOnline ? 'Online' : 'Cash'}`}
-        className="transform-gpu will-change-transform group relative z-10 flex min-h-[52px] w-full touch-pan-y items-center justify-between bg-[#101012] py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/30 rounded-2xl"
+        className="transform-gpu will-change-transform group relative z-10 flex min-h-[52px] w-full cursor-pointer touch-pan-y items-center justify-between bg-[#101012] py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/30 rounded-2xl"
       >
         {rowContent}
-      </motion.button>
+      </motion.div>
     </motion.div>
   );
 }

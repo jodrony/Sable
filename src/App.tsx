@@ -32,16 +32,9 @@ import { SettingsSheet } from './components/SettingsSheet';
 import { WelcomeFlow } from './components/WelcomeFlow';
 import { SheetDepthProvider, useSheetDepth } from './components/glass/SheetDepthContext';
 
-interface ToastState {
-  message: string;
-  tone: 'neutral' | 'error';
-}
-
-interface UndoState {
-  id: number;
-  label: string;
-  snapshot: LedgerState;
-}
+type ActiveToast =
+  | { id: number; kind: 'status'; message: string; tone: 'neutral' | 'error' }
+  | { id: number; kind: 'undo'; message: string; snapshot: LedgerState };
 
 function cloneSnapshot(state: LedgerState): LedgerState {
   return {
@@ -55,12 +48,10 @@ function AppShell() {
   const [lastBackupDate, setLastBackupDateState] = useState<string | null>(() =>
     getLastBackupDate()
   );
-  const [toast, setToast] = useState<ToastState | null>(null);
-  const [undoState, setUndoState] = useState<UndoState | null>(null);
+  const [activeToast, setActiveToast] = useState<ActiveToast | null>(null);
   const [splitPulseKey, setSplitPulseKey] = useState(0);
 
   const toastTimerRef = useRef<number | null>(null);
-  const undoTimerRef = useRef<number | null>(null);
 
   const {
     todayKey,
@@ -81,7 +72,6 @@ function AppShell() {
     addParsedEntries,
     updateEntry,
     deleteEntry,
-    restoreEntry,
     adjustBalance,
     initializeStartingBalances,
     replaceLedger,
@@ -109,22 +99,71 @@ function AppShell() {
       if (toastTimerRef.current !== null) {
         window.clearTimeout(toastTimerRef.current);
       }
-      if (undoTimerRef.current !== null) {
-        window.clearTimeout(undoTimerRef.current);
-      }
     };
+  }, []);
+
+  const dismissToast = useCallback(() => {
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
+    }
+    setActiveToast(null);
   }, []);
 
   const showToast = useCallback((message: string, tone: 'neutral' | 'error' = 'neutral') => {
     if (toastTimerRef.current !== null) {
       window.clearTimeout(toastTimerRef.current);
     }
-    setToast({ message, tone });
+    setActiveToast({ id: Date.now(), kind: 'status', message, tone });
     toastTimerRef.current = window.setTimeout(() => {
-      setToast(null);
+      setActiveToast(null);
       toastTimerRef.current = null;
     }, 2600);
   }, []);
+
+  const showUndoToast = useCallback((message: string, snapshot: LedgerState) => {
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    setActiveToast({
+      id: Date.now(),
+      kind: 'undo',
+      message,
+      snapshot,
+    });
+    toastTimerRef.current = window.setTimeout(() => {
+      setActiveToast(null);
+      toastTimerRef.current = null;
+    }, 5000);
+  }, []);
+
+  // Auto-dismiss Undo toast immediately whenever a sheet/modal opens or the tab changes
+  useEffect(() => {
+    if (!hasOpenSheet) return;
+    setActiveToast((prev) => {
+      if (prev?.kind === 'undo') {
+        if (toastTimerRef.current !== null) {
+          window.clearTimeout(toastTimerRef.current);
+          toastTimerRef.current = null;
+        }
+        return null;
+      }
+      return prev;
+    });
+  }, [hasOpenSheet]);
+
+  useEffect(() => {
+    setActiveToast((prev) => {
+      if (prev?.kind === 'undo') {
+        if (toastTimerRef.current !== null) {
+          window.clearTimeout(toastTimerRef.current);
+          toastTimerRef.current = null;
+        }
+        return null;
+      }
+      return prev;
+    });
+  }, [activeTab]);
 
   const triggerSplitPulse = useCallback(() => {
     setSplitPulseKey((k) => k + 1);
@@ -269,21 +308,6 @@ function AppShell() {
     triggerSplitPulse();
   };
 
-  const showUndoToast = useCallback((label: string, snapshot: LedgerState) => {
-    if (undoTimerRef.current !== null) {
-      window.clearTimeout(undoTimerRef.current);
-    }
-    setUndoState({
-      id: Date.now(),
-      label,
-      snapshot,
-    });
-    undoTimerRef.current = window.setTimeout(() => {
-      setUndoState(null);
-      undoTimerRef.current = null;
-    }, 5000);
-  }, []);
-
   const handleQuickTapChip = useCallback(
     (chip: FrequentChip) => {
       const snapshot = cloneSnapshot(ledgerState);
@@ -308,7 +332,7 @@ function AppShell() {
       haptic('confirm');
       repeatEntry(entry);
       triggerSplitPulse();
-      showUndoToast(`Added ${formatINR(entry.amount)} ${entry.item}`, snapshot);
+      showUndoToast(`Repeated ${formatINR(entry.amount)} ${entry.item}`, snapshot);
     },
     [ledgerState, repeatEntry, triggerSplitPulse, showUndoToast]
   );
@@ -325,27 +349,20 @@ function AppShell() {
   );
 
   const handleUndo = useCallback(() => {
-    if (!undoState) return;
-    if (undoTimerRef.current !== null) {
-      window.clearTimeout(undoTimerRef.current);
-      undoTimerRef.current = null;
-    }
+    if (!activeToast || activeToast.kind !== 'undo') return;
+    const { snapshot } = activeToast;
+    dismissToast();
     haptic('confirm');
-    restoreSnapshot(undoState.snapshot);
+    restoreSnapshot(snapshot);
     triggerSplitPulse();
-    setUndoState(null);
-  }, [undoState, restoreSnapshot, triggerSplitPulse]);
+  }, [activeToast, dismissToast, restoreSnapshot, triggerSplitPulse]);
 
   const handleWipeAllData = () => {
     setSettingsOpen(false);
     setEntrySheetOpen(false);
     setEditingEntry(null);
     setAdjustTarget(null);
-    if (undoTimerRef.current !== null) {
-      window.clearTimeout(undoTimerRef.current);
-      undoTimerRef.current = null;
-    }
-    setUndoState(null);
+    dismissToast();
     void wipeCloudLedger();
     clearAllData();
     setLastBackupDateState(null);
@@ -424,6 +441,7 @@ function AppShell() {
                         todayKey={todayKey}
                         entries={entries}
                         onSelectEntry={setEditingEntry}
+                        onRepeatEntry={handleRepeatEntry}
                       />
                     )}
 
@@ -526,55 +544,41 @@ function AppShell() {
         )}
       </AnimatePresence>
 
-      {/* Quiet floating confirmation toast (top) */}
-      <AnimatePresence>
-        {toast && (
+      {/* Single consolidated toast slot (z-30: strictly below sheets/modals) */}
+      <AnimatePresence mode="wait">
+        {activeToast && (
           <motion.div
-            key={toast.message}
-            role="status"
-            aria-live="polite"
-            initial={{ opacity: 0, y: -12 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
-            transition={TAB_SPRING}
-            className="pointer-events-none fixed inset-x-0 top-5 z-[60] flex justify-center px-6"
-          >
-            <div
-              className={`liquid-glass-dock rounded-full px-4 py-2 text-[13px] font-medium ${
-                toast.tone === 'error' ? 'text-red-300' : 'text-[#F4F4F5]'
-              }`}
-            >
-              {toast.message}
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Floating frosted Undo toast positioned right above the bottom dock (5s) */}
-      <AnimatePresence>
-        {undoState && (
-          <motion.div
-            key={undoState.id}
+            key={activeToast.id}
             role="status"
             aria-live="polite"
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 10 }}
             transition={TAB_SPRING}
-            className="pointer-events-none fixed inset-x-0 bottom-24 z-[55] flex justify-center px-6"
+            className="pointer-events-none fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+84px)] z-30 flex justify-center px-6"
           >
-            <div className="liquid-glass-dock pointer-events-auto flex items-center gap-3 rounded-full py-2 pl-4 pr-2 text-[13px] text-[#F4F4F5]/90">
-              <span className="truncate max-w-[210px]">{undoState.label}</span>
-              <motion.button
-                type="button"
-                whileTap={{ scale: 0.94 }}
-                transition={TAP_SPRING}
-                onClick={handleUndo}
-                className="transform-gpu rounded-full bg-white/[0.14] px-3 py-1 text-[12px] font-semibold text-[#F4F4F5] transition-colors hover:bg-white/[0.22] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50"
+            {activeToast.kind === 'undo' ? (
+              <div className="liquid-glass-dock pointer-events-auto flex items-center gap-3 rounded-full py-2 pl-4 pr-2 text-[13px] text-[#F4F4F5]/90">
+                <span className="max-w-[210px] truncate">{activeToast.message}</span>
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.94 }}
+                  transition={TAP_SPRING}
+                  onClick={handleUndo}
+                  className="transform-gpu rounded-full bg-white/[0.14] px-3 py-1 text-[12px] font-semibold text-[#F4F4F5] transition-colors hover:bg-white/[0.22] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50"
+                >
+                  Undo
+                </motion.button>
+              </div>
+            ) : (
+              <div
+                className={`liquid-glass-dock pointer-events-auto rounded-full px-4 py-2 text-[13px] font-medium ${
+                  activeToast.tone === 'error' ? 'text-red-300' : 'text-[#F4F4F5]'
+                }`}
               >
-                Undo
-              </motion.button>
-            </div>
+                {activeToast.message}
+              </div>
+            )}
           </motion.div>
         )}
       </AnimatePresence>

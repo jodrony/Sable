@@ -26,6 +26,7 @@ interface MonthTabProps {
   todayKey: string;
   entries: LedgerEntry[];
   onSelectEntry: (entry: LedgerEntry) => void;
+  onRepeatEntry?: (entry: LedgerEntry) => void;
 }
 
 const WEEKDAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
@@ -46,7 +47,7 @@ const INTENSITY_DOT_STYLES: Record<0 | 1 | 2 | 3 | 4, string> = {
   4: 'bg-[#F4F4F5]/90',
 };
 
-export function MonthTab({ todayKey, entries, onSelectEntry }: MonthTabProps) {
+export function MonthTab({ todayKey, entries, onSelectEntry, onRepeatEntry }: MonthTabProps) {
   const initialDate = useMemo(() => {
     const [y, m] = todayKey.split('-').map(Number);
     return { year: y, monthIndex: m - 1 };
@@ -273,6 +274,14 @@ export function MonthTab({ todayKey, entries, onSelectEntry }: MonthTabProps) {
                         setSelectedDateKey(null);
                         onSelectEntry(clicked);
                       }}
+                      onRepeat={
+                        onRepeatEntry
+                          ? (clicked) => {
+                              setSelectedDateKey(null);
+                              onRepeatEntry(clicked);
+                            }
+                          : undefined
+                      }
                     />
                   ))}
                 </AnimatePresence>
