@@ -68,7 +68,6 @@ function AppShell() {
     adjustBalance,
     initializeStartingBalances,
     replaceLedger,
-    loadSampleData,
     clearAllData,
   } = useLedger(onboarded);
 
@@ -163,13 +162,6 @@ function AppShell() {
 
   const handleRestoreBackup = (nextState: LedgerState) => {
     replaceLedger(nextState);
-    setOnboarded(true);
-    setOnboardedState(true);
-    triggerSplitPulse();
-  };
-
-  const handleLoadSampleData = () => {
-    loadSampleData();
     setOnboarded(true);
     setOnboardedState(true);
     triggerSplitPulse();
@@ -372,7 +364,6 @@ function AppShell() {
               onClose={() => setSettingsOpen(false)}
               onBackupExported={handleBackupExported}
               onRestoreBackup={handleRestoreBackup}
-              onLoadSampleData={handleLoadSampleData}
               onWipeAllData={handleWipeAllData}
               onNotify={showToast}
             />

@@ -24,7 +24,6 @@ import {
   type UpdateEntryPatch,
 } from '../lib/ledgerMath';
 import { computeCategoryBreakdown } from '../lib/categories';
-import { createSeedLedger } from '../lib/seedData';
 import {
   clearAllStorage,
   createEmptyLedger,
@@ -156,12 +155,6 @@ export function useLedger(persistEnabled: boolean) {
     setState(nextState);
   }, []);
 
-  const loadSampleData = useCallback(() => {
-    const sample = createSeedLedger(new Date());
-    saveLedger(sample);
-    setState(sample);
-  }, []);
-
   const clearAllData = useCallback(() => {
     clearAllStorage();
     setState(createEmptyLedger());
@@ -193,7 +186,6 @@ export function useLedger(persistEnabled: boolean) {
     adjustBalance,
     initializeStartingBalances,
     replaceLedger,
-    loadSampleData,
     clearAllData,
     getDayEntries,
   };

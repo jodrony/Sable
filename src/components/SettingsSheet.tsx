@@ -25,7 +25,6 @@ interface SettingsSheetProps {
   onClose: () => void;
   onBackupExported: (exportedIso: string) => void;
   onRestoreBackup: (nextState: LedgerState) => void;
-  onLoadSampleData: () => void;
   onWipeAllData: () => void;
   onNotify: (message: string, tone?: 'neutral' | 'error') => void;
 }
@@ -45,7 +44,6 @@ export function SettingsSheet({
   onClose,
   onBackupExported,
   onRestoreBackup,
-  onLoadSampleData,
   onWipeAllData,
   onNotify,
 }: SettingsSheetProps) {
@@ -136,13 +134,6 @@ export function SettingsSheet({
     }
   };
 
-  const handleLoadSample = () => {
-    haptic('confirm');
-    onLoadSampleData();
-    onClose();
-    onNotify('Sample data loaded');
-  };
-
   const handleConfirmWipe = () => {
     if (countdown > 0) return;
     haptic('destructive');
@@ -183,49 +174,42 @@ export function SettingsSheet({
         )}
 
         {/* Cloud Sync (opt-in) */}
-        {isCloudAvailable && (
-          <div className="flex flex-col gap-2.5">
-            <p className="px-1 text-[13px] font-medium text-[#8E8E93]">
-              Cloud Sync
-            </p>
+        <div className="flex flex-col gap-2.5">
+          <p className="px-1 text-[13px] font-medium text-[#8E8E93]">
+            Cloud Sync
+          </p>
 
-            <div className="obsidian-surface divide-y divide-white/[0.06] rounded-3xl px-2 py-1">
-              {cloudUserEmail || cloudUserName ? (
-                <>
-                  <div className="flex min-h-[52px] items-center justify-between gap-3 px-3.5 py-2">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span
-                          aria-hidden="true"
-                          className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400/85"
-                        />
-                        <span className="text-[14px] font-medium text-[#F4F4F5]/92">
-                          Synced with Google
-                        </span>
-                      </div>
-                      <p className="mt-0.5 truncate pl-3.5 text-[12px] text-[#8E8E93]">
-                        {cloudUserEmail ?? cloudUserName}
-                      </p>
+          <div className="obsidian-surface divide-y divide-white/[0.06] rounded-3xl px-2 py-1">
+            {!isCloudAvailable ? (
+              <div
+                aria-disabled="true"
+                className="flex min-h-[52px] cursor-not-allowed items-center justify-between gap-3 rounded-2xl px-3.5 text-left opacity-55"
+              >
+                <span className="text-[14px] font-medium text-[#8E8E93]">
+                  Cloud sync not configured in build
+                </span>
+                <Cloud aria-hidden="true" className="h-4 w-4 shrink-0 text-[#8E8E93]/70" />
+              </div>
+            ) : cloudUserEmail || cloudUserName ? (
+              <>
+                <div className="flex min-h-[52px] items-center justify-between gap-3 px-3.5 py-2">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span
+                        aria-hidden="true"
+                        className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400/85"
+                      />
+                      <span className="text-[14px] font-medium text-[#F4F4F5]/92">
+                        Synced with Google
+                      </span>
                     </div>
-                    <Cloud aria-hidden="true" className="h-4 w-4 shrink-0 text-[#94A3B8]" />
+                    <p className="mt-0.5 truncate pl-3.5 text-[12px] text-[#8E8E93]">
+                      {cloudUserEmail ?? cloudUserName}
+                    </p>
                   </div>
+                  <Cloud aria-hidden="true" className="h-4 w-4 shrink-0 text-[#94A3B8]" />
+                </div>
 
-                  <motion.button
-                    type="button"
-                    whileTap={cloudSyncBusy ? undefined : { scale: 0.97 }}
-                    transition={TAP_SPRING}
-                    disabled={cloudSyncBusy}
-                    onClick={() => {
-                      haptic('light');
-                      onDisconnectGoogleSync?.();
-                    }}
-                    className="transform-gpu flex min-h-[50px] w-full items-center justify-between rounded-2xl px-3.5 text-left text-[15px] font-medium text-[#F4F4F5]/85 transition-colors hover:bg-white/[0.04] disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
-                  >
-                    <span>{cloudSyncBusy ? 'Signing out...' : 'Sign out'}</span>
-                    <LogOut aria-hidden="true" className="h-4 w-4 text-[#8E8E93]" />
-                  </motion.button>
-                </>
-              ) : (
                 <motion.button
                   type="button"
                   whileTap={cloudSyncBusy ? undefined : { scale: 0.97 }}
@@ -233,17 +217,32 @@ export function SettingsSheet({
                   disabled={cloudSyncBusy}
                   onClick={() => {
                     haptic('light');
-                    onConnectGoogleSync?.();
+                    onDisconnectGoogleSync?.();
                   }}
-                  className="transform-gpu flex min-h-[52px] w-full items-center justify-between rounded-2xl px-3.5 text-left text-[15px] font-medium text-[#F4F4F5]/92 transition-colors hover:bg-white/[0.04] disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+                  className="transform-gpu flex min-h-[50px] w-full items-center justify-between rounded-2xl px-3.5 text-left text-[15px] font-medium text-[#F4F4F5]/85 transition-colors hover:bg-white/[0.04] disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
                 >
-                  <span>{cloudSyncBusy ? 'Connecting...' : 'Sync with Google'}</span>
-                  <Cloud aria-hidden="true" className="h-4 w-4 text-[#94A3B8]" />
+                  <span>{cloudSyncBusy ? 'Signing out...' : 'Sign out'}</span>
+                  <LogOut aria-hidden="true" className="h-4 w-4 text-[#8E8E93]" />
                 </motion.button>
-              )}
-            </div>
+              </>
+            ) : (
+              <motion.button
+                type="button"
+                whileTap={cloudSyncBusy ? undefined : { scale: 0.97 }}
+                transition={TAP_SPRING}
+                disabled={cloudSyncBusy}
+                onClick={() => {
+                  haptic('light');
+                  onConnectGoogleSync?.();
+                }}
+                className="transform-gpu flex min-h-[52px] w-full items-center justify-between rounded-2xl px-3.5 text-left text-[15px] font-medium text-[#F4F4F5]/92 transition-colors hover:bg-white/[0.04] disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+              >
+                <span>{cloudSyncBusy ? 'Connecting...' : 'Sync with Google'}</span>
+                <Cloud aria-hidden="true" className="h-4 w-4 text-[#94A3B8]" />
+              </motion.button>
+            )}
           </div>
-        )}
+        </div>
 
         {/* Backup & Restore */}
         <div className="flex flex-col gap-2.5">
@@ -291,17 +290,6 @@ export function SettingsSheet({
               Last backup: {formatLastBackupDate(lastBackupDate)}
             </p>
           )}
-
-          {/* Clean frosted pill for previewing realistic multi-week Indian student data */}
-          <motion.button
-            type="button"
-            whileTap={{ scale: 0.97 }}
-            transition={TAP_SPRING}
-            onClick={handleLoadSample}
-            className="liquid-glass-subtle transform-gpu mt-1 flex min-h-[46px] w-full items-center justify-center rounded-full px-5 text-[14px] font-medium text-[#F4F4F5]/85 transition-colors hover:border-white/[0.16] hover:text-[#F4F4F5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
-          >
-            Load sample data
-          </motion.button>
         </div>
 
         {/* Two-Step Clear All Data */}

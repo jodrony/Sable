@@ -22,21 +22,29 @@ import {
 import type { Balances, LedgerEntry, LedgerState } from '../types/ledger';
 import { isValidIconKey } from './itemIcon';
 
+const coreConfig = {
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY?.trim() || '',
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN?.trim() || '',
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID?.trim() || '',
+  appId: import.meta.env.VITE_FIREBASE_APP_ID?.trim() || '',
+};
+
+const optionalStorageBucket = import.meta.env.VITE_FIREBASE_STORAGE_BUCKET?.trim();
+const optionalMessagingSenderId = import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID?.trim();
+const optionalMeasurementId = import.meta.env.VITE_FIREBASE_MEASUREMENT_ID?.trim();
+
 const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
-  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
-  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
-  appId: import.meta.env.VITE_FIREBASE_APP_ID,
-  measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID,
+  ...coreConfig,
+  ...(optionalStorageBucket ? { storageBucket: optionalStorageBucket } : {}),
+  ...(optionalMessagingSenderId ? { messagingSenderId: optionalMessagingSenderId } : {}),
+  ...(optionalMeasurementId ? { measurementId: optionalMeasurementId } : {}),
 };
 
 export const isFirebaseConfigured = Boolean(
-  firebaseConfig.apiKey &&
-    firebaseConfig.authDomain &&
-    firebaseConfig.projectId &&
-    firebaseConfig.appId
+  coreConfig.apiKey &&
+    coreConfig.authDomain &&
+    coreConfig.projectId &&
+    coreConfig.appId
 );
 
 let cachedApp: FirebaseApp | null = null;
