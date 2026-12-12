@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Download, SlidersHorizontal } from 'lucide-react';
 import { formatINR, formatTodayHeading } from '../lib/format';
-import { computeSourceSplit } from '../lib/ledgerMath';
+import { computeSourceSplit, type FrequentChip } from '../lib/ledgerMath';
 import { TAP_SPRING } from '../lib/motion';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import type { Balances, LedgerEntry, SpendBySource } from '../types/ledger';
@@ -16,8 +16,11 @@ interface TodayTabProps {
   spentToday: number;
   spentTodayBySource: SpendBySource;
   entries: LedgerEntry[];
+  frequentChips?: FrequentChip[];
+  cloudSyncStatus?: 'off' | 'live' | 'syncing' | 'offline';
   splitPulseKey: number;
   onQuickAdjust: () => void;
+  onQuickTapChip?: (chip: FrequentChip) => void;
   onSelectEntry: (entry: LedgerEntry) => void;
   onRepeatEntry: (entry: LedgerEntry) => void;
   onSwipeDeleteEntry: (entry: LedgerEntry) => void;
@@ -31,8 +34,11 @@ export function TodayTab({
   spentToday,
   spentTodayBySource,
   entries,
+  frequentChips = [],
+  cloudSyncStatus = 'off',
   splitPulseKey,
   onQuickAdjust,
+  onQuickTapChip,
   onSelectEntry,
   onRepeatEntry,
   onSwipeDeleteEntry,
@@ -75,6 +81,19 @@ export function TodayTab({
             <span className="select-none text-[11px] font-semibold tracking-[0.26em]">
               SABLE
             </span>
+            {cloudSyncStatus !== 'off' && (
+              <span
+                aria-label={`Cloud sync ${cloudSyncStatus}`}
+                title={`Cloud sync: ${cloudSyncStatus}`}
+                className={`h-1.5 w-1.5 rounded-full ${
+                  cloudSyncStatus === 'live'
+                    ? 'bg-emerald-400/85'
+                    : cloudSyncStatus === 'syncing'
+                      ? 'bg-[#94A3B8] animate-pulse'
+                      : 'bg-amber-300/75'
+                }`}
+              />
+            )}
             <SlidersHorizontal aria-hidden="true" className="h-3 w-3 opacity-80" />
           </motion.button>
         </div>
@@ -148,7 +167,36 @@ export function TodayTab({
         </p>
       </div>
 
-      <div className="mt-6" aria-label="Today's expenses">
+      {frequentChips.length > 0 && (
+        <div
+          aria-label="Frequent expenses"
+          className="no-scrollbar mt-5 -mx-1 flex items-center gap-2 overflow-x-auto px-1 pb-0.5"
+        >
+          {frequentChips.map((chip) => (
+            <motion.button
+              key={chip.key}
+              type="button"
+              whileTap={{ scale: 0.95 }}
+              transition={TAP_SPRING}
+              onClick={() => onQuickTapChip?.(chip)}
+              aria-label={`Quick log ${chip.item} ${formatINR(chip.amount)} via ${chip.source === 'online' ? 'Online' : 'Cash'}`}
+              className="obsidian-surface transform-gpu inline-flex shrink-0 items-center gap-2 rounded-full px-3.5 py-2 text-[13px] font-medium text-[#F4F4F5]/90 transition-colors hover:border-white/[0.16] hover:text-[#F4F4F5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+            >
+              <span
+                aria-hidden="true"
+                className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                  chip.source === 'online' ? 'bg-[#94A3B8]' : 'bg-[#C2A878]'
+                }`}
+              />
+              <span className="max-w-[110px] truncate">{chip.item}</span>
+              <span className="text-[#8E8E93]">·</span>
+              <span className="tabular-nums text-[#F4F4F5]/85">{formatINR(chip.amount)}</span>
+            </motion.button>
+          ))}
+        </div>
+      )}
+
+      <div className={frequentChips.length > 0 ? 'mt-4' : 'mt-6'} aria-label="Today's expenses">
         <div className="obsidian-surface rounded-3xl px-4">
           {entries.length > 0 ? (
             <div className="divide-y divide-white/[0.06]">

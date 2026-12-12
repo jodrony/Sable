@@ -19,6 +19,7 @@ interface SettingsSheetProps {
   cloudUserEmail?: string | null;
   cloudUserName?: string | null;
   cloudSyncBusy?: boolean;
+  cloudSyncStatus?: 'off' | 'live' | 'syncing' | 'offline';
   cloudSyncError?: string | null;
   lastSyncedAt?: number | null;
   isCloudAvailable?: boolean;
@@ -41,6 +42,7 @@ export function SettingsSheet({
   cloudUserEmail = null,
   cloudUserName = null,
   cloudSyncBusy = false,
+  cloudSyncStatus = 'off',
   cloudSyncError = null,
   lastSyncedAt = null,
   isCloudAvailable = false,
@@ -247,10 +249,23 @@ export function SettingsSheet({
                     <div className="flex items-center gap-2">
                       <span
                         aria-hidden="true"
-                        className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400/85"
+                        className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                          cloudSyncStatus === 'offline'
+                            ? 'bg-amber-300/80'
+                            : cloudSyncStatus === 'syncing'
+                              ? 'bg-[#94A3B8] animate-pulse'
+                              : 'bg-emerald-400/85'
+                        }`}
                       />
                       <span className="text-[14px] font-medium text-[#F4F4F5]/92">
                         Synced with Google
+                      </span>
+                      <span className="rounded-full border border-white/[0.08] bg-white/[0.04] px-1.5 py-[2px] text-[10px] font-medium leading-none text-[#8E8E93]">
+                        {cloudSyncStatus === 'offline'
+                          ? 'Offline'
+                          : cloudSyncStatus === 'syncing'
+                            ? 'Syncing'
+                            : 'Live'}
                       </span>
                     </div>
                     <p className="mt-0.5 truncate pl-3.5 text-[12px] text-[#8E8E93]">

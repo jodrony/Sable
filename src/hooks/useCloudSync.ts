@@ -37,6 +37,8 @@ function mergeEntriesPreservingAll(
   return Array.from(byId.values()).sort((a, b) => b.createdAt - a.createdAt);
 }
 
+export type CloudSyncStatus = 'off' | 'live' | 'syncing' | 'offline';
+
 interface UseCloudSyncOptions {
   onboarded: boolean;
   ledgerState: LedgerState;
@@ -55,8 +57,25 @@ export function useCloudSync({
   const [user, setUser] = useState<User | null>(null);
   const [syncBusy, setSyncBusy] = useState(false);
   const [hasLoadedCloud, setHasLoadedCloud] = useState(false);
+  const [hasPendingWrites, setHasPendingWrites] = useState(false);
+  const [fromCache, setFromCache] = useState(false);
+  const [isOnline, setIsOnline] = useState(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine : true
+  );
   const [syncError, setSyncError] = useState<string | null>(null);
   const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleOnline = () => setIsOnline(true);
+    const handleOffline = () => setIsOnline(false);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
 
   const loadedUidRef = useRef<string | null>(null);
   const lastSyncedJsonRef = useRef<string | null>(null);
@@ -194,10 +213,32 @@ export function useCloudSync({
     const unsubscribe = subscribeUserLedger(
       user.uid,
       (remote) => {
-        if (isReconcilingRef.current) return;
+        setHasPendingWrites(Boolean(remote.hasPendingWrites));
+        setFromCache(Boolean(remote.fromCache));
+        if (remote.hasPendingWrites || isReconcilingRef.current) return;
+
         const normalized = normalizeLedgerForSync(remote.state);
         const remoteJson = JSON.stringify(normalized);
-        if (remoteJson === lastSyncedJsonRef.current) return;
+        const localNormalized = normalizeLedgerForSync(ledgerRef.current);
+
+        // Protect against stale cache or empty cloud snapshots overwriting newer local edits
+        if (remote.fromCache && remote.updatedAt < updatedAtRef.current) return;
+        if (
+          !hasNonEmptyLedger(normalized) &&
+          hasNonEmptyLedger(localNormalized) &&
+          remote.updatedAt <= updatedAtRef.current
+        ) {
+          return;
+        }
+
+        if (remoteJson === lastSyncedJsonRef.current) {
+          if (!remote.fromCache) {
+            setSyncError(null);
+            setLastSyncedAt(Date.now());
+          }
+          return;
+        }
+
         lastSyncedJsonRef.current = remoteJson;
         setSyncError(null);
         setLastSyncedAt(Date.now());
@@ -319,9 +360,20 @@ export function useCloudSync({
     }
   }, [user]);
 
+  const cloudSyncStatus: CloudSyncStatus = !user
+    ? 'off'
+    : !isOnline
+      ? 'offline'
+      : syncBusy || hasPendingWrites
+        ? 'syncing'
+        : fromCache && !hasLoadedCloud
+          ? 'syncing'
+          : 'live';
+
   return {
     cloudUser: user,
     cloudSyncBusy: syncBusy,
+    cloudSyncStatus,
     cloudSyncError: syncError,
     lastSyncedAt,
     isCloudAvailable: isFirebaseConfigured,

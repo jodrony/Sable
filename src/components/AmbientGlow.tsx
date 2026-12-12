@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import { motion } from 'motion/react';
 import {
-  getDayPeriod,
-  TODAY_ATMOSPHERE_GRADIENTS,
-  type DayPeriod,
+  AMBIENT_PHASE_GRADIENTS,
+  getAmbientPhase,
+  type AmbientPhase,
 } from '../lib/atmosphere';
 import type { ActiveTab } from '../types/ledger';
 
@@ -24,19 +24,23 @@ const TABS: ActiveTab[] = ['today', 'month', 'networth'];
 const FIFTEEN_MINUTES_MS = 15 * 60 * 1000;
 
 export function AmbientGlow({ activeTab }: AmbientGlowProps) {
-  const [dayPeriod, setDayPeriod] = useState<DayPeriod>(() =>
-    getDayPeriod(new Date().getHours())
+  const [ambientPhase, setAmbientPhase] = useState<AmbientPhase>(() =>
+    getAmbientPhase(new Date().getHours())
   );
 
   useEffect(() => {
-    const syncPeriod = () => setDayPeriod(getDayPeriod(new Date().getHours()));
-    syncPeriod();
-    const interval = window.setInterval(syncPeriod, FIFTEEN_MINUTES_MS);
-    return () => window.clearInterval(interval);
+    const syncPhase = () => setAmbientPhase(getAmbientPhase(new Date().getHours()));
+    syncPhase();
+    window.addEventListener('focus', syncPhase);
+    const interval = window.setInterval(syncPhase, FIFTEEN_MINUTES_MS);
+    return () => {
+      window.removeEventListener('focus', syncPhase);
+      window.clearInterval(interval);
+    };
   }, []);
 
   const getTabGradient = (tab: ActiveTab): string =>
-    tab === 'today' ? TODAY_ATMOSPHERE_GRADIENTS[dayPeriod] : FIXED_TAB_GRADIENTS[tab];
+    tab === 'today' ? AMBIENT_PHASE_GRADIENTS[ambientPhase] : FIXED_TAB_GRADIENTS[tab];
 
   return (
     <>
@@ -50,14 +54,27 @@ export function AmbientGlow({ activeTab }: AmbientGlowProps) {
         }}
       />
 
-      {/* Per-tab static pastel radial washes — Today adapts to local time-of-day (0 FPS cost) */}
+      {/* Ambient time-of-day glow behind dot-grid canvas (4-8% CSS var, 1.5s ease) */}
+      <div
+        aria-hidden="true"
+        data-ambient-phase={ambientPhase}
+        className="ambient-life-layer pointer-events-none fixed inset-0 z-0"
+        style={
+          {
+            '--sable-ambient-glow':
+              activeTab === 'today' ? AMBIENT_PHASE_GRADIENTS[ambientPhase] : FIXED_TAB_GRADIENTS[activeTab],
+          } as CSSProperties
+        }
+      />
+
+      {/* Subtle tab crossfade wash */}
       {TABS.map((tab) => (
         <motion.div
           key={tab}
           aria-hidden="true"
-          data-day-period={tab === 'today' ? dayPeriod : undefined}
+          data-day-period={tab === 'today' ? ambientPhase : undefined}
           initial={false}
-          animate={{ opacity: activeTab === tab ? 1 : 0 }}
+          animate={{ opacity: activeTab === tab ? 0.55 : 0 }}
           transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
           className="transform-gpu will-change-opacity pointer-events-none fixed inset-0 z-0"
           style={{ backgroundImage: getTabGradient(tab) }}

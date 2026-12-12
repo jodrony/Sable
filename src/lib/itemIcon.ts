@@ -115,7 +115,7 @@ export function isKnownDailyItem(itemName: string): boolean {
 }
 
 export function getItemInitial(itemName: string): string {
-  const match = itemName.trim().match(/[A-Za-z0-9]/);
+  const match = itemName.trim().match(/[\p{L}\p{N}]/u);
   return match ? match[0].toUpperCase() : '•';
 }
 

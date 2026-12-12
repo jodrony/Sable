@@ -171,6 +171,59 @@ export function computeIntensityLevel(amount: number, maxDayAmount: number): 0 |
   return 1;
 }
 
+export interface FrequentChip {
+  key: string;
+  item: string;
+  amount: number;
+  source: PaymentSource;
+  icon?: ItemIconKey;
+  isOneOff?: boolean;
+  count: number;
+  latestCreatedAt: number;
+}
+
+export function computeFrequentSpendChips(
+  entries: LedgerEntry[],
+  limit = 4
+): FrequentChip[] {
+  const groups = new Map<string, FrequentChip>();
+
+  for (const entry of entries) {
+    if (entry.type !== 'spend') continue;
+    const cleanItem = entry.item.trim();
+    if (!cleanItem || !Number.isFinite(entry.amount) || entry.amount <= 0) continue;
+
+    const key = `${cleanItem.toLowerCase()}|${entry.amount}|${entry.source}`;
+    const existing = groups.get(key);
+    if (existing) {
+      existing.count += 1;
+      if (entry.createdAt > existing.latestCreatedAt) {
+        existing.latestCreatedAt = entry.createdAt;
+        existing.item = cleanItem;
+        if (entry.icon) existing.icon = entry.icon;
+        if (entry.isOneOff !== undefined) existing.isOneOff = entry.isOneOff;
+      }
+    } else {
+      const chip: FrequentChip = {
+        key,
+        item: cleanItem,
+        amount: entry.amount,
+        source: entry.source,
+        count: 1,
+        latestCreatedAt: entry.createdAt,
+      };
+      if (entry.icon) chip.icon = entry.icon;
+      if (entry.isOneOff) chip.isOneOff = true;
+      groups.set(key, chip);
+    }
+  }
+
+  return Array.from(groups.values())
+    .filter((chip) => chip.count >= 2)
+    .sort((a, b) => b.count - a.count || b.latestCreatedAt - a.latestCreatedAt)
+    .slice(0, limit);
+}
+
 export function computeTopItems(entries: LedgerEntry[], limit = 6): TopItemSummary[] {
   const buckets = new Map<
     string,

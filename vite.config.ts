@@ -81,7 +81,12 @@ export default defineConfig(({mode}) => {
               res.setHeader('Content-Type', 'application/json');
               try {
                 const parsedBody = body ? (JSON.parse(body) as {text?: string}) : {};
-                const text = typeof parsedBody.text === 'string' ? parsedBody.text : '';
+                const text = typeof parsedBody.text === 'string' ? parsedBody.text.trim() : '';
+                if (text.length > 300) {
+                  res.statusCode = 400;
+                  res.end(JSON.stringify({error: 'Note must be 300 characters or fewer.'}));
+                  return;
+                }
                 if (!geminiApiKey || geminiApiKey === 'YOUR_GEMINI_API_KEY') {
                   res.statusCode = 200;
                   res.end(JSON.stringify({fallback: true, unconfigured: true, entries: []}));

@@ -6,6 +6,7 @@ import {
   applyEntriesToState,
   computeDaySpendBySource,
   computeDaySpent,
+  computeFrequentSpendChips,
   computeIntensityLevel,
   computeMonthSpendBySource,
   computeMonthSpent,
@@ -175,4 +176,18 @@ test('restoreEntryInState restores deleted entry and balance accurately, and com
     current: 10000,
     next: 10500,
   });
+});
+
+test('computeFrequentSpendChips groups repeated spends, ranks by frequency then recency, and hides singles', () => {
+  const chips = computeFrequentSpendChips([
+    { id: '1', item: 'Chai', amount: 10, source: 'cash', type: 'spend', date: '2026-12-12', createdAt: 100 },
+    { id: '2', item: 'chai', amount: 10, source: 'cash', type: 'spend', date: '2026-12-12', createdAt: 300 },
+    { id: '3', item: 'Auto', amount: 50, source: 'online', type: 'spend', date: '2026-12-12', createdAt: 200 },
+    { id: '4', item: 'Auto', amount: 50, source: 'online', type: 'spend', date: '2026-12-12', createdAt: 400 },
+    { id: '5', item: 'Lunch', amount: 200, source: 'online', type: 'spend', date: '2026-12-12', createdAt: 500 },
+  ]);
+  assert.equal(chips.length, 2);
+  assert.equal(chips[0].item, 'Auto');
+  assert.equal(chips[0].count, 2);
+  assert.equal(chips[1].item, 'chai');
 });

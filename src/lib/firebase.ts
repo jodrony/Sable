@@ -191,6 +191,8 @@ export function normalizeLedgerForSync(state: LedgerState): LedgerState {
 export interface RemoteLedgerSnapshot {
   state: LedgerState;
   updatedAt: number;
+  fromCache?: boolean;
+  hasPendingWrites?: boolean;
 }
 
 export function formatFirebaseError(err: unknown): string {
@@ -274,9 +276,9 @@ export function subscribeUserLedger(
   const ref = doc(db, 'users', uid);
   return onSnapshot(
     ref,
+    { includeMetadataChanges: true },
     (snap) => {
       if (!snap.exists()) return;
-      if (snap.metadata.hasPendingWrites) return;
       const data = snap.data();
       const updatedAt =
         typeof data?.updatedAt === 'number' && Number.isFinite(data.updatedAt)
@@ -288,6 +290,8 @@ export function subscribeUserLedger(
           entries: sanitizeEntriesFromRemote(data?.entries),
         },
         updatedAt,
+        fromCache: snap.metadata.fromCache,
+        hasPendingWrites: snap.metadata.hasPendingWrites,
       });
     },
     (err) => {

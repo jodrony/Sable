@@ -18,6 +18,7 @@ import {
   setLastBackupDate,
   setOnboarded,
 } from './lib/storage';
+import type { FrequentChip } from './lib/ledgerMath';
 import type { AccountKey, ActiveTab, Balances, LedgerEntry, LedgerState } from './types/ledger';
 import { AmbientGlow } from './components/AmbientGlow';
 import { BottomDock } from './components/BottomDock';
@@ -73,6 +74,7 @@ function AppShell() {
     spentTodayBySource,
     todayEntries,
     topItems,
+    frequentChips,
     categoryBreakdown,
     addEntry,
     repeatEntry,
@@ -143,6 +145,7 @@ function AppShell() {
   const {
     cloudUser,
     cloudSyncBusy,
+    cloudSyncStatus,
     cloudSyncError,
     lastSyncedAt,
     isCloudAvailable,
@@ -281,6 +284,24 @@ function AppShell() {
     }, 5000);
   }, []);
 
+  const handleQuickTapChip = useCallback(
+    (chip: FrequentChip) => {
+      const snapshot = cloneSnapshot(ledgerState);
+      haptic('confirm');
+      addEntry({
+        item: chip.item,
+        amount: chip.amount,
+        source: chip.source,
+        type: 'spend',
+        icon: chip.icon,
+        isOneOff: chip.isOneOff,
+      });
+      triggerSplitPulse();
+      showUndoToast(`Added ${formatINR(chip.amount)} ${chip.item}`, snapshot);
+    },
+    [ledgerState, addEntry, triggerSplitPulse, showUndoToast]
+  );
+
   const handleRepeatEntry = useCallback(
     (entry: LedgerEntry) => {
       const snapshot = cloneSnapshot(ledgerState);
@@ -386,8 +407,11 @@ function AppShell() {
                         spentToday={spentToday}
                         spentTodayBySource={spentTodayBySource}
                         entries={todayEntries}
+                        frequentChips={frequentChips}
+                        cloudSyncStatus={cloudSyncStatus}
                         splitPulseKey={splitPulseKey}
                         onQuickAdjust={() => setAdjustTarget('spendable')}
+                        onQuickTapChip={handleQuickTapChip}
                         onSelectEntry={setEditingEntry}
                         onRepeatEntry={handleRepeatEntry}
                         onSwipeDeleteEntry={handleSwipeDeleteEntry}
@@ -485,6 +509,7 @@ function AppShell() {
               cloudUserEmail={cloudUser?.email}
               cloudUserName={cloudUser?.displayName}
               cloudSyncBusy={cloudSyncBusy}
+              cloudSyncStatus={cloudSyncStatus}
               cloudSyncError={cloudSyncError}
               lastSyncedAt={lastSyncedAt}
               isCloudAvailable={isCloudAvailable}

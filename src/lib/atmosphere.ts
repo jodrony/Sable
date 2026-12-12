@@ -1,4 +1,5 @@
 export type DayPeriod = 'morning' | 'afternoon' | 'night';
+export type AmbientPhase = 'morning' | 'afternoon' | 'evening' | 'latenight';
 
 export function getDayPeriod(hour: number): DayPeriod {
   const normalized = ((Math.floor(hour) % 24) + 24) % 24;
@@ -6,6 +7,29 @@ export function getDayPeriod(hour: number): DayPeriod {
   if (normalized >= 12 && normalized < 18) return 'afternoon';
   return 'night';
 }
+
+export function getAmbientPhase(hour: number): AmbientPhase {
+  const normalized = ((Math.floor(hour) % 24) + 24) % 24;
+  if (normalized >= 5 && normalized <= 10) return 'morning';
+  if (normalized >= 11 && normalized <= 16) return 'afternoon';
+  if (normalized >= 17 && normalized <= 20) return 'evening';
+  return 'latenight';
+}
+
+export const AMBIENT_PHASE_GRADIENTS: Record<AmbientPhase, string> = {
+  // Morning (05:00–10:59): ultra-subtle warm brushed-sand top radial glow (4–8%)
+  morning:
+    'radial-gradient(ellipse 90% 52% at 50% -6%, rgba(218, 198, 170, 0.068) 0%, rgba(218, 198, 170, 0.025) 45%, rgba(7, 7, 9, 0) 78%)',
+  // Afternoon (11:00–16:59): crisp titanium-slate ambient tint
+  afternoon:
+    'radial-gradient(ellipse 90% 52% at 50% -6%, rgba(180, 198, 218, 0.065) 0%, rgba(180, 198, 218, 0.024) 45%, rgba(7, 7, 9, 0) 78%)',
+  // Evening (17:00–20:59): muted warm amber/dusk edge glow
+  evening:
+    'radial-gradient(ellipse 90% 52% at 50% -6%, rgba(216, 172, 134, 0.072) 0%, rgba(216, 172, 134, 0.026) 45%, rgba(7, 7, 9, 0) 78%)',
+  // Late Night (21:00–04:59): deep obsidian-indigo moonlight tint
+  latenight:
+    'radial-gradient(ellipse 90% 52% at 50% -6%, rgba(148, 163, 212, 0.065) 0%, rgba(148, 163, 212, 0.022) 45%, rgba(7, 7, 9, 0) 78%)',
+};
 
 export const TODAY_ATMOSPHERE_GRADIENTS: Record<DayPeriod, string> = {
   // Morning (5:00–11:59): Cool mist-pearl & soft sky

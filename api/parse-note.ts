@@ -38,6 +38,11 @@ export default async function handler(req: ServerlessRequest, res: ServerlessRes
       return;
     }
 
+    if (text.length > 300) {
+      res.status(400).json({ error: 'Note must be 300 characters or fewer.' });
+      return;
+    }
+
     const entries = await parseNoteWithGemini(text, apiKey);
     res.status(200).json({ fallback: false, entries });
   } catch (err) {

@@ -13,6 +13,7 @@ import {
   applyEntriesToState,
   computeDaySpendBySource,
   computeDaySpent,
+  computeFrequentSpendChips,
   computeNetWorth,
   computeSpendable,
   computeTopItems,
@@ -20,6 +21,7 @@ import {
   getEntriesForDate,
   restoreEntryInState,
   updateEntryInState,
+  type FrequentChip,
   type NewEntryInput,
   type UpdateEntryPatch,
 } from '../lib/ledgerMath';
@@ -75,6 +77,10 @@ export function useLedger(persistEnabled: boolean) {
   );
 
   const topItems = useMemo(() => computeTopItems(state.entries, 6), [state.entries]);
+  const frequentChips = useMemo<FrequentChip[]>(
+    () => computeFrequentSpendChips(state.entries, 4),
+    [state.entries]
+  );
   const categoryBreakdown = useMemo(
     () => computeCategoryBreakdown(state.entries),
     [state.entries]
@@ -233,6 +239,7 @@ export function useLedger(persistEnabled: boolean) {
     spentTodayBySource,
     todayEntries,
     topItems,
+    frequentChips,
     categoryBreakdown,
     addEntry,
     repeatEntry,

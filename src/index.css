@@ -95,3 +95,14 @@
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
+.ambient-life-layer {
+  background: var(--sable-ambient-glow, transparent);
+  transition: background 1.5s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ambient-life-layer {
+    transition: none;
+  }
+}
