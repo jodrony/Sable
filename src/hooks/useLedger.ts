@@ -27,8 +27,10 @@ import { computeCategoryBreakdown } from '../lib/categories';
 import {
   clearAllStorage,
   createEmptyLedger,
+  getLedgerUpdatedAt,
   loadLedger,
   saveLedger,
+  setLedgerUpdatedAt,
 } from '../lib/storage';
 
 function makeEntryId(): string {
@@ -40,12 +42,19 @@ function makeEntryId(): string {
 
 export function useLedger(persistEnabled: boolean) {
   const [state, setState] = useState<LedgerState>(() => loadLedger());
+  const [ledgerUpdatedAt, setLedgerUpdatedAtState] = useState<number>(() => getLedgerUpdatedAt());
   const todayKey = useMemo(() => toDateKey(new Date()), []);
 
   useEffect(() => {
     if (!persistEnabled) return;
     saveLedger(state);
   }, [state, persistEnabled]);
+
+  const touchUpdatedAt = useCallback((ts = Date.now()) => {
+    setLedgerUpdatedAt(ts);
+    setLedgerUpdatedAtState(ts);
+    return ts;
+  }, []);
 
   const spendable = useMemo(() => computeSpendable(state.balances), [state.balances]);
   const netWorth = useMemo(() => computeNetWorth(state.balances), [state.balances]);
@@ -74,15 +83,17 @@ export function useLedger(persistEnabled: boolean) {
   const addEntry = useCallback(
     (input: Omit<NewEntryInput, 'date'> & { date?: string }) => {
       const targetDate = input.date ?? todayKey;
+      touchUpdatedAt();
       setState((prev) =>
         applyEntriesToState(prev, [{ ...input, date: targetDate }], makeEntryId)
       );
     },
-    [todayKey]
+    [todayKey, touchUpdatedAt]
   );
 
   const repeatEntry = useCallback(
     (entry: LedgerEntry) => {
+      touchUpdatedAt();
       setState((prev) =>
         applyEntriesToState(
           prev,
@@ -101,12 +112,13 @@ export function useLedger(persistEnabled: boolean) {
         )
       );
     },
-    [todayKey]
+    [todayKey, touchUpdatedAt]
   );
 
   const addParsedEntries = useCallback(
     (items: ParsedNoteItem[], date?: string) => {
       const targetDate = date ?? todayKey;
+      touchUpdatedAt();
       setState((prev) =>
         applyEntriesToState(
           prev,
@@ -115,48 +127,79 @@ export function useLedger(persistEnabled: boolean) {
         )
       );
     },
-    [todayKey]
+    [todayKey, touchUpdatedAt]
   );
 
-  const updateEntry = useCallback((entryId: string, patch: UpdateEntryPatch) => {
-    setState((prev) => updateEntryInState(prev, entryId, patch));
-  }, []);
+  const updateEntry = useCallback(
+    (entryId: string, patch: UpdateEntryPatch) => {
+      touchUpdatedAt();
+      setState((prev) => updateEntryInState(prev, entryId, patch));
+    },
+    [touchUpdatedAt]
+  );
 
-  const deleteEntry = useCallback((entryId: string) => {
-    setState((prev) => deleteEntryFromState(prev, entryId));
-  }, []);
+  const deleteEntry = useCallback(
+    (entryId: string) => {
+      touchUpdatedAt();
+      setState((prev) => deleteEntryFromState(prev, entryId));
+    },
+    [touchUpdatedAt]
+  );
 
-  const restoreEntry = useCallback((entry: LedgerEntry) => {
-    setState((prev) => restoreEntryInState(prev, entry));
-  }, []);
+  const restoreEntry = useCallback(
+    (entry: LedgerEntry) => {
+      touchUpdatedAt();
+      setState((prev) => restoreEntryInState(prev, entry));
+    },
+    [touchUpdatedAt]
+  );
 
   const adjustBalance = useCallback(
     (account: AccountKey, mode: BalanceAdjustMode, amount: number) => {
+      touchUpdatedAt();
       setState((prev) => adjustBalanceInState(prev, account, mode, amount));
     },
-    []
+    [touchUpdatedAt]
   );
 
-  const initializeStartingBalances = useCallback((balances: Balances) => {
-    const cleanState: LedgerState = {
-      balances: {
-        online: Math.max(0, Math.round(balances.online * 100) / 100),
-        cash: Math.max(0, Math.round(balances.cash * 100) / 100),
-        groww: Math.max(0, Math.round(balances.groww * 100) / 100),
-      },
-      entries: [],
-    };
-    saveLedger(cleanState);
-    setState(cleanState);
-  }, []);
+  const initializeStartingBalances = useCallback(
+    (balances: Balances) => {
+      const cleanState: LedgerState = {
+        balances: {
+          online: Math.max(0, Math.round(balances.online * 100) / 100),
+          cash: Math.max(0, Math.round(balances.cash * 100) / 100),
+          groww: Math.max(0, Math.round(balances.groww * 100) / 100),
+        },
+        entries: [],
+      };
+      saveLedger(cleanState);
+      touchUpdatedAt();
+      setState(cleanState);
+    },
+    [touchUpdatedAt]
+  );
 
-  const replaceLedger = useCallback((nextState: LedgerState) => {
-    saveLedger(nextState);
-    setState(nextState);
-  }, []);
+  const replaceLedger = useCallback(
+    (nextState: LedgerState) => {
+      saveLedger(nextState);
+      touchUpdatedAt();
+      setState(nextState);
+    },
+    [touchUpdatedAt]
+  );
+
+  const replaceLedgerFromRemote = useCallback(
+    (nextState: LedgerState, remoteUpdatedAt: number) => {
+      saveLedger(nextState);
+      touchUpdatedAt(remoteUpdatedAt);
+      setState(nextState);
+    },
+    [touchUpdatedAt]
+  );
 
   const clearAllData = useCallback(() => {
     clearAllStorage();
+    setLedgerUpdatedAtState(0);
     setState(createEmptyLedger());
   }, []);
 
@@ -168,6 +211,7 @@ export function useLedger(persistEnabled: boolean) {
   return {
     todayKey,
     ledgerState: state,
+    ledgerUpdatedAt,
     balances: state.balances,
     entries: state.entries,
     spendable,
@@ -186,6 +230,7 @@ export function useLedger(persistEnabled: boolean) {
     adjustBalance,
     initializeStartingBalances,
     replaceLedger,
+    replaceLedgerFromRemote,
     clearAllData,
     getDayEntries,
   };

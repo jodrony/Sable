@@ -3,6 +3,7 @@ import type { LedgerState } from '../types/ledger';
 const STORAGE_KEY = 'hisaab_ledger_v1';
 export const ONBOARDED_KEY = 'sable_onboarded';
 export const LAST_BACKUP_KEY = 'sable_last_backup';
+export const LEDGER_UPDATED_AT_KEY = 'sable_ledger_updated_at';
 
 export function createEmptyLedger(): LedgerState {
   return {
@@ -46,6 +47,27 @@ export function setLastBackupDate(isoString: string): void {
   if (typeof window === 'undefined') return;
   try {
     window.localStorage.setItem(LAST_BACKUP_KEY, isoString);
+  } catch {
+    // Ignore storage errors cleanly
+  }
+}
+
+export function getLedgerUpdatedAt(): number {
+  if (typeof window === 'undefined') return 0;
+  try {
+    const raw = window.localStorage.getItem(LEDGER_UPDATED_AT_KEY);
+    if (!raw) return 0;
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function setLedgerUpdatedAt(timestamp: number): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(LEDGER_UPDATED_AT_KEY, String(timestamp));
   } catch {
     // Ignore storage errors cleanly
   }
@@ -95,6 +117,7 @@ export function clearAllStorage(): void {
     window.localStorage.removeItem(STORAGE_KEY);
     window.localStorage.removeItem(ONBOARDED_KEY);
     window.localStorage.removeItem(LAST_BACKUP_KEY);
+    window.localStorage.removeItem(LEDGER_UPDATED_AT_KEY);
   } catch {
     // Ignore storage errors cleanly
   }

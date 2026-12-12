@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
   fetchUserLedger,
+  formatFirebaseError,
   isFirebaseConfigured,
   normalizeLedgerForSync,
   saveUserLedger,
@@ -25,23 +26,36 @@ function hasNonEmptyLedger(state: LedgerState): boolean {
 interface UseCloudSyncOptions {
   onboarded: boolean;
   ledgerState: LedgerState;
-  onRemoteLedger: (state: LedgerState, hasData: boolean) => void;
+  ledgerUpdatedAt: number;
+  onRemoteLedger: (state: LedgerState, remoteUpdatedAt: number, hasData: boolean) => void;
   onNotify: (message: string, tone?: 'neutral' | 'error') => void;
 }
 
 export function useCloudSync({
   onboarded,
   ledgerState,
+  ledgerUpdatedAt,
   onRemoteLedger,
   onNotify,
 }: UseCloudSyncOptions) {
   const [user, setUser] = useState<User | null>(null);
   const [syncBusy, setSyncBusy] = useState(false);
+  const [hasLoadedCloud, setHasLoadedCloud] = useState(false);
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
 
+  const loadedUidRef = useRef<string | null>(null);
   const lastSyncedJsonRef = useRef<string | null>(null);
   const isReconcilingRef = useRef(false);
+
   const ledgerRef = useRef(ledgerState);
   ledgerRef.current = ledgerState;
+
+  const updatedAtRef = useRef(ledgerUpdatedAt);
+  updatedAtRef.current = ledgerUpdatedAt;
+
+  const onboardedRef = useRef(onboarded);
+  onboardedRef.current = onboarded;
 
   const onRemoteLedgerRef = useRef(onRemoteLedger);
   onRemoteLedgerRef.current = onRemoteLedger;
@@ -49,89 +63,213 @@ export function useCloudSync({
   const onNotifyRef = useRef(onNotify);
   onNotifyRef.current = onNotify;
 
+  const reconcileWithCloud = useCallback(async (uid: string, forcePushIfDirty = false) => {
+    isReconcilingRef.current = true;
+    try {
+      const localNormalized = normalizeLedgerForSync(ledgerRef.current);
+      const localJson = JSON.stringify(localNormalized);
+      const localHasData = hasNonEmptyLedger(localNormalized);
+      const localTs = updatedAtRef.current;
+
+      const remote = await fetchUserLedger(uid, true);
+
+      if (!remote) {
+        if (localHasData || onboardedRef.current) {
+          const ts = localTs || Date.now();
+          await saveUserLedger(uid, localNormalized, ts);
+          lastSyncedJsonRef.current = localJson;
+        } else {
+          lastSyncedJsonRef.current = localJson;
+        }
+      } else {
+        const remoteNormalized = normalizeLedgerForSync(remote.state);
+        const remoteJson = JSON.stringify(remoteNormalized);
+        const remoteHasData = hasNonEmptyLedger(remoteNormalized);
+
+        const localIsDirty =
+          forcePushIfDirty &&
+          lastSyncedJsonRef.current !== null &&
+          localJson !== lastSyncedJsonRef.current;
+        const localIsNewer = localHasData && localTs > remote.updatedAt;
+
+        if ((localIsDirty || localIsNewer) || (!remoteHasData && localHasData && remote.updatedAt === 0)) {
+          const ts = Math.max(Date.now(), localTs);
+          await saveUserLedger(uid, localNormalized, ts);
+          lastSyncedJsonRef.current = localJson;
+        } else if (remoteHasData || (!localHasData && remote.updatedAt > localTs)) {
+          lastSyncedJsonRef.current = remoteJson;
+          if (remoteJson !== localJson) {
+            onRemoteLedgerRef.current(remoteNormalized, remote.updatedAt, remoteHasData);
+          }
+        } else {
+          lastSyncedJsonRef.current = localJson;
+        }
+      }
+
+      loadedUidRef.current = uid;
+      setHasLoadedCloud(true);
+      setSyncError(null);
+      setLastSyncedAt(Date.now());
+    } finally {
+      isReconcilingRef.current = false;
+    }
+  }, []);
+
   // Listen to Firebase Auth state (no login wall on startup)
   useEffect(() => {
     const unsubscribe = subscribeToAuth((nextUser) => {
       setUser(nextUser);
       if (!nextUser) {
+        loadedUidRef.current = null;
         lastSyncedJsonRef.current = null;
+        setHasLoadedCloud(false);
+        setSyncError(null);
+        setLastSyncedAt(null);
+      } else if (loadedUidRef.current !== nextUser.uid) {
+        setHasLoadedCloud(false);
       }
     });
     return unsubscribe;
   }, []);
 
-  // Subscribe to real-time updates at users/{user.uid} when signed in
+  // Initial cloud fetch + reconciliation whenever a signed-in uid is active
+  // (Blocks any local->cloud write until initial fetch finishes for this uid)
   useEffect(() => {
     if (!user) return;
+    if (loadedUidRef.current === user.uid) return;
+
+    let cancelled = false;
+    setSyncBusy(true);
+    setSyncError(null);
+
+    reconcileWithCloud(user.uid, false)
+      .catch((err) => {
+        if (cancelled) return;
+        const msg = formatFirebaseError(err);
+        setSyncError(msg);
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setSyncBusy(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [user, reconcileWithCloud]);
+
+  // Subscribe to real-time updates at users/{user.uid} ONLY after initial cloud load completes
+  useEffect(() => {
+    if (!user || !hasLoadedCloud || loadedUidRef.current !== user.uid) return;
+
     const unsubscribe = subscribeUserLedger(
       user.uid,
-      (remoteState) => {
+      (remote) => {
         if (isReconcilingRef.current) return;
-        const normalized = normalizeLedgerForSync(remoteState);
+        const normalized = normalizeLedgerForSync(remote.state);
         const remoteJson = JSON.stringify(normalized);
         if (remoteJson === lastSyncedJsonRef.current) return;
         lastSyncedJsonRef.current = remoteJson;
-        onRemoteLedgerRef.current(normalized, hasNonEmptyLedger(normalized));
+        setSyncError(null);
+        setLastSyncedAt(Date.now());
+        onRemoteLedgerRef.current(normalized, remote.updatedAt, hasNonEmptyLedger(normalized));
       },
-      () => {
-        onNotifyRef.current('Cloud sync paused — using local copy', 'error');
+      (err) => {
+        const msg = formatFirebaseError(err);
+        setSyncError(msg);
+        onNotifyRef.current('Cloud sync error — saved locally', 'error');
       }
     );
-    return unsubscribe;
-  }, [user]);
 
-  // Push local changes to Firestore whenever ledgerState updates while signed in
+    return unsubscribe;
+  }, [user, hasLoadedCloud]);
+
+  // Push local changes to Firestore ONLY after initial cloud load completes for this uid
   useEffect(() => {
-    if (!user || !onboarded || isReconcilingRef.current) return;
+    if (
+      !user ||
+      !onboarded ||
+      !hasLoadedCloud ||
+      loadedUidRef.current !== user.uid ||
+      isReconcilingRef.current
+    ) {
+      return;
+    }
+
     const normalized = normalizeLedgerForSync(ledgerState);
     const currentJson = JSON.stringify(normalized);
     if (currentJson === lastSyncedJsonRef.current) return;
 
+    const writeTs = ledgerUpdatedAt || Date.now();
     lastSyncedJsonRef.current = currentJson;
-    saveUserLedger(user.uid, normalized).catch(() => {
-      onNotifyRef.current('Could not sync to cloud — saved locally', 'error');
-    });
-  }, [user, onboarded, ledgerState]);
+
+    saveUserLedger(user.uid, normalized, writeTs)
+      .then(() => {
+        setSyncError(null);
+        setLastSyncedAt(Date.now());
+      })
+      .catch((err) => {
+        const msg = formatFirebaseError(err);
+        setSyncError(msg);
+        onNotifyRef.current('Could not sync to cloud — saved locally', 'error');
+      });
+  }, [user, onboarded, hasLoadedCloud, ledgerState, ledgerUpdatedAt]);
 
   const connectGoogleSync = useCallback(async () => {
     if (!isFirebaseConfigured) {
-      onNotifyRef.current('Firebase is not configured.', 'error');
+      const msg = 'Firebase is not configured in build.';
+      setSyncError(msg);
+      onNotifyRef.current(msg, 'error');
       return;
     }
     setSyncBusy(true);
-    isReconcilingRef.current = true;
+    setSyncError(null);
     try {
       const signedInUser = await signInWithGoogle();
-      const remote = await fetchUserLedger(signedInUser.uid);
-      const localNormalized = normalizeLedgerForSync(ledgerRef.current);
-
-      if (remote && hasNonEmptyLedger(remote)) {
-        const remoteNormalized = normalizeLedgerForSync(remote);
-        lastSyncedJsonRef.current = JSON.stringify(remoteNormalized);
-        onRemoteLedgerRef.current(remoteNormalized, true);
-      } else {
-        lastSyncedJsonRef.current = JSON.stringify(localNormalized);
-        await saveUserLedger(signedInUser.uid, localNormalized);
-      }
+      await reconcileWithCloud(signedInUser.uid, false);
       onNotifyRef.current('Synced with Google');
     } catch (err) {
       const code = (err as { code?: string } | null)?.code;
       if (code !== 'auth/popup-closed-by-user' && code !== 'auth/cancelled-popup-request') {
+        const msg = formatFirebaseError(err);
+        setSyncError(msg);
         onNotifyRef.current('Google sign-in failed', 'error');
       }
     } finally {
-      isReconcilingRef.current = false;
       setSyncBusy(false);
     }
-  }, []);
+  }, [reconcileWithCloud]);
+
+  const syncNow = useCallback(async () => {
+    if (!user) return;
+    setSyncBusy(true);
+    setSyncError(null);
+    try {
+      await reconcileWithCloud(user.uid, true);
+      onNotifyRef.current('Synced just now');
+    } catch (err) {
+      const msg = formatFirebaseError(err);
+      setSyncError(msg);
+      onNotifyRef.current('Sync failed — saved locally', 'error');
+    } finally {
+      setSyncBusy(false);
+    }
+  }, [user, reconcileWithCloud]);
 
   const disconnectGoogleSync = useCallback(async () => {
     setSyncBusy(true);
     try {
       await signOutGoogle();
+      loadedUidRef.current = null;
       lastSyncedJsonRef.current = null;
+      setHasLoadedCloud(false);
+      setSyncError(null);
+      setLastSyncedAt(null);
       onNotifyRef.current('Signed out — staying local');
-    } catch {
+    } catch (err) {
+      const msg = formatFirebaseError(err);
+      setSyncError(msg);
       onNotifyRef.current('Could not sign out', 'error');
     } finally {
       setSyncBusy(false);
@@ -141,19 +279,26 @@ export function useCloudSync({
   const wipeCloudLedger = useCallback(async () => {
     if (!user) return;
     const empty = createEmptyLedger();
-    lastSyncedJsonRef.current = JSON.stringify(empty);
+    const emptyJson = JSON.stringify(empty);
+    lastSyncedJsonRef.current = emptyJson;
     try {
-      await saveUserLedger(user.uid, empty);
-    } catch {
-      // Local wipe still completes cleanly even if offline
+      await saveUserLedger(user.uid, empty, Date.now());
+      setSyncError(null);
+      setLastSyncedAt(Date.now());
+    } catch (err) {
+      const msg = formatFirebaseError(err);
+      setSyncError(msg);
     }
   }, [user]);
 
   return {
     cloudUser: user,
     cloudSyncBusy: syncBusy,
+    cloudSyncError: syncError,
+    lastSyncedAt,
     isCloudAvailable: isFirebaseConfigured,
     connectGoogleSync,
+    syncNow,
     disconnectGoogleSync,
     wipeCloudLedger,
   };

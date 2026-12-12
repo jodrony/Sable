@@ -50,6 +50,7 @@ function AppShell() {
   const {
     todayKey,
     ledgerState,
+    ledgerUpdatedAt,
     balances,
     entries,
     spendable,
@@ -68,6 +69,7 @@ function AppShell() {
     adjustBalance,
     initializeStartingBalances,
     replaceLedger,
+    replaceLedgerFromRemote,
     clearAllData,
   } = useLedger(onboarded);
 
@@ -112,30 +114,112 @@ function AppShell() {
   }, []);
 
   const handleRemoteLedger = useCallback(
-    (remoteState: LedgerState, hasData: boolean) => {
-      replaceLedger(remoteState);
+    (remoteState: LedgerState, remoteUpdatedAt: number, hasData: boolean) => {
+      replaceLedgerFromRemote(remoteState, remoteUpdatedAt);
       if (hasData) {
         setOnboarded(true);
         setOnboardedState(true);
       }
       triggerSplitPulse();
     },
-    [replaceLedger, triggerSplitPulse]
+    [replaceLedgerFromRemote, triggerSplitPulse]
   );
 
   const {
     cloudUser,
     cloudSyncBusy,
+    cloudSyncError,
+    lastSyncedAt,
     isCloudAvailable,
     connectGoogleSync,
+    syncNow,
     disconnectGoogleSync,
     wipeCloudLedger,
   } = useCloudSync({
     onboarded,
     ledgerState,
+    ledgerUpdatedAt,
     onRemoteLedger: handleRemoteLedger,
     onNotify: showToast,
   });
+
+  // Native Android Back button / swipe-back handling via History API
+  const anySheetOpen =
+    entrySheetOpen || settingsOpen || editingEntry !== null || adjustTarget !== null;
+  const targetHistoryDepth = onboarded
+    ? (activeTab !== 'today' ? 1 : 0) + (anySheetOpen ? 1 : 0)
+    : 0;
+
+  const historyDepthRef = useRef(0);
+  const ignorePopCountRef = useRef(0);
+
+  const backContextRef = useRef({
+    activeTab,
+    entrySheetOpen,
+    settingsOpen,
+    editingEntry,
+    adjustTarget,
+  });
+  backContextRef.current = {
+    activeTab,
+    entrySheetOpen,
+    settingsOpen,
+    editingEntry,
+    adjustTarget,
+  };
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const diff = targetHistoryDepth - historyDepthRef.current;
+    if (diff > 0) {
+      for (let i = 0; i < diff; i++) {
+        window.history.pushState({ sableDepth: historyDepthRef.current + i + 1 }, '');
+      }
+      historyDepthRef.current = targetHistoryDepth;
+    } else if (diff < 0) {
+      const stepsBack = -diff;
+      historyDepthRef.current = targetHistoryDepth;
+      ignorePopCountRef.current += stepsBack;
+      window.history.go(-stepsBack);
+    }
+  }, [targetHistoryDepth]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handlePopState = () => {
+      if (ignorePopCountRef.current > 0) {
+        ignorePopCountRef.current -= 1;
+        return;
+      }
+
+      historyDepthRef.current = Math.max(0, historyDepthRef.current - 1);
+      const ctx = backContextRef.current;
+
+      if (ctx.editingEntry !== null) {
+        setEditingEntry(null);
+        return;
+      }
+      if (ctx.adjustTarget !== null) {
+        setAdjustTarget(null);
+        return;
+      }
+      if (ctx.entrySheetOpen) {
+        setEntrySheetOpen(false);
+        return;
+      }
+      if (ctx.settingsOpen) {
+        setSettingsOpen(false);
+        return;
+      }
+      if (ctx.activeTab !== 'today') {
+        haptic('light');
+        setTabState(['today', getTabDirection(ctx.activeTab, 'today')]);
+      }
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
 
   const handleTabChange = (nextTab: ActiveTab) => {
     if (nextTab === activeTab) return;
@@ -358,8 +442,11 @@ function AppShell() {
               cloudUserEmail={cloudUser?.email}
               cloudUserName={cloudUser?.displayName}
               cloudSyncBusy={cloudSyncBusy}
+              cloudSyncError={cloudSyncError}
+              lastSyncedAt={lastSyncedAt}
               isCloudAvailable={isCloudAvailable}
               onConnectGoogleSync={() => void connectGoogleSync()}
+              onSyncNow={() => void syncNow()}
               onDisconnectGoogleSync={() => void disconnectGoogleSync()}
               onClose={() => setSettingsOpen(false)}
               onBackupExported={handleBackupExported}

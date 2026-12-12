@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Cloud, Download, LogOut, Trash2, Upload } from 'lucide-react';
+import { Cloud, Download, LogOut, RefreshCw, Trash2, Upload } from 'lucide-react';
 import {
   createBackupPayload,
   formatBackupFilename,
@@ -19,8 +19,11 @@ interface SettingsSheetProps {
   cloudUserEmail?: string | null;
   cloudUserName?: string | null;
   cloudSyncBusy?: boolean;
+  cloudSyncError?: string | null;
+  lastSyncedAt?: number | null;
   isCloudAvailable?: boolean;
   onConnectGoogleSync?: () => void;
+  onSyncNow?: () => void;
   onDisconnectGoogleSync?: () => void;
   onClose: () => void;
   onBackupExported: (exportedIso: string) => void;
@@ -38,8 +41,11 @@ export function SettingsSheet({
   cloudUserEmail = null,
   cloudUserName = null,
   cloudSyncBusy = false,
+  cloudSyncError = null,
+  lastSyncedAt = null,
   isCloudAvailable = false,
   onConnectGoogleSync,
+  onSyncNow,
   onDisconnectGoogleSync,
   onClose,
   onBackupExported,
@@ -61,7 +67,18 @@ export function SettingsSheet({
     updateStatus();
     window.addEventListener('online', updateStatus);
     window.addEventListener('offline', updateStatus);
-    return () => {
+    const formatSyncedLabel = (ts: number | null): string | null => {
+    if (!ts) return null;
+    if (Date.now() - ts < 60_000) return 'Synced just now';
+    return `Synced ${new Date(ts).toLocaleTimeString('en-IN', {
+      hour: 'numeric',
+      minute: '2-digit',
+    })}`;
+  };
+
+  const syncedLabel = formatSyncedLabel(lastSyncedAt);
+
+  return () => {
       window.removeEventListener('online', updateStatus);
       window.removeEventListener('offline', updateStatus);
     };
@@ -90,7 +107,18 @@ export function SettingsSheet({
       });
     }, 1000);
 
-    return () => window.clearInterval(timer);
+    const formatSyncedLabel = (ts: number | null): string | null => {
+    if (!ts) return null;
+    if (Date.now() - ts < 60_000) return 'Synced just now';
+    return `Synced ${new Date(ts).toLocaleTimeString('en-IN', {
+      hour: 'numeric',
+      minute: '2-digit',
+    })}`;
+  };
+
+  const syncedLabel = formatSyncedLabel(lastSyncedAt);
+
+  return () => window.clearInterval(timer);
   }, [wipeStep]);
 
   const handleExport = () => {
@@ -139,6 +167,17 @@ export function SettingsSheet({
     haptic('destructive');
     onWipeAllData();
   };
+
+  const formatSyncedLabel = (ts: number | null): string | null => {
+    if (!ts) return null;
+    if (Date.now() - ts < 60_000) return 'Synced just now';
+    return `Synced ${new Date(ts).toLocaleTimeString('en-IN', {
+      hour: 'numeric',
+      minute: '2-digit',
+    })}`;
+  };
+
+  const syncedLabel = formatSyncedLabel(lastSyncedAt);
 
   return (
     <GlassSheet open={open} onClose={onClose} ariaLabel="Data and settings">
@@ -192,7 +231,7 @@ export function SettingsSheet({
               </div>
             ) : cloudUserEmail || cloudUserName ? (
               <>
-                <div className="flex min-h-[52px] items-center justify-between gap-3 px-3.5 py-2">
+                <div className="flex min-h-[56px] items-center justify-between gap-3 px-3.5 py-2.5">
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
                       <span
@@ -206,9 +245,39 @@ export function SettingsSheet({
                     <p className="mt-0.5 truncate pl-3.5 text-[12px] text-[#8E8E93]">
                       {cloudUserEmail ?? cloudUserName}
                     </p>
+                    {syncedLabel && (
+                      <p className="mt-0.5 pl-3.5 text-[11px] text-[#8E8E93]/70">
+                        {cloudSyncBusy ? 'Syncing...' : syncedLabel}
+                      </p>
+                    )}
                   </div>
-                  <Cloud aria-hidden="true" className="h-4 w-4 shrink-0 text-[#94A3B8]" />
+                  <motion.button
+                    type="button"
+                    whileTap={cloudSyncBusy ? undefined : { scale: 0.95 }}
+                    transition={TAP_SPRING}
+                    disabled={cloudSyncBusy}
+                    onClick={() => {
+                      haptic('light');
+                      onSyncNow?.();
+                    }}
+                    className="transform-gpu inline-flex shrink-0 items-center gap-1.5 rounded-full border border-white/[0.1] bg-white/[0.06] px-3 py-1.5 text-[12px] font-medium text-[#F4F4F5]/90 transition-colors hover:bg-white/[0.12] disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+                  >
+                    <RefreshCw
+                      aria-hidden="true"
+                      className={`h-3.5 w-3.5 text-[#94A3B8] ${cloudSyncBusy ? 'animate-spin' : ''}`}
+                    />
+                    <span>{cloudSyncBusy ? 'Syncing' : 'Sync now'}</span>
+                  </motion.button>
                 </div>
+
+                {cloudSyncError && (
+                  <p
+                    role="alert"
+                    className="px-3.5 py-2.5 text-[12px] leading-snug text-red-300/90 break-words"
+                  >
+                    {cloudSyncError}
+                  </p>
+                )}
 
                 <motion.button
                   type="button"
@@ -240,6 +309,14 @@ export function SettingsSheet({
                 <span>{cloudSyncBusy ? 'Connecting...' : 'Sync with Google'}</span>
                 <Cloud aria-hidden="true" className="h-4 w-4 text-[#94A3B8]" />
               </motion.button>
+            )}
+            {!cloudUserEmail && !cloudUserName && cloudSyncError && (
+              <p
+                role="alert"
+                className="px-3.5 py-2.5 text-[12px] leading-snug text-red-300/90 break-words"
+              >
+                {cloudSyncError}
+              </p>
             )}
           </div>
         </div>

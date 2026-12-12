@@ -11,6 +11,7 @@ import {
 import {
   doc,
   getDoc,
+  getDocFromServer,
   initializeFirestore,
   onSnapshot,
   persistentLocalCache,
@@ -187,34 +188,85 @@ export function normalizeLedgerForSync(state: LedgerState): LedgerState {
   };
 }
 
-export async function fetchUserLedger(uid: string): Promise<LedgerState | null> {
+export interface RemoteLedgerSnapshot {
+  state: LedgerState;
+  updatedAt: number;
+}
+
+export function formatFirebaseError(err: unknown): string {
+  if (!err || typeof err !== 'object') return 'Sync failed.';
+  const e = err as { code?: unknown; message?: unknown };
+  const code = typeof e.code === 'string' ? e.code : '';
+  const message = typeof e.message === 'string' ? e.message : '';
+  if (code) {
+    return message ? `${code}: ${message}` : code;
+  }
+  return message || 'Sync failed.';
+}
+
+export async function fetchUserLedger(
+  uid: string,
+  preferServer = false
+): Promise<RemoteLedgerSnapshot | null> {
   const db = getFirebaseDb();
   if (!db) return null;
   const ref = doc(db, 'users', uid);
-  const snap = await getDoc(ref);
+
+  let snap;
+  if (preferServer) {
+    try {
+      snap = await getDocFromServer(ref);
+    } catch (err) {
+      const code = (err as { code?: string } | null)?.code;
+      if (code === 'permission-denied') {
+        throw err;
+      }
+      // Fall back to local Firestore cache when offline
+      snap = await getDoc(ref);
+    }
+  } else {
+    snap = await getDoc(ref);
+  }
+
   if (!snap.exists()) return null;
   const data = snap.data();
+  const updatedAt =
+    typeof data?.updatedAt === 'number' && Number.isFinite(data.updatedAt)
+      ? data.updatedAt
+      : 0;
+
   return {
-    balances: sanitizeBalances(data?.balances),
-    entries: sanitizeEntriesFromRemote(data?.entries),
+    state: {
+      balances: sanitizeBalances(data?.balances),
+      entries: sanitizeEntriesFromRemote(data?.entries),
+    },
+    updatedAt,
   };
 }
 
-export async function saveUserLedger(uid: string, state: LedgerState): Promise<void> {
+export async function saveUserLedger(
+  uid: string,
+  state: LedgerState,
+  updatedAt = Date.now()
+): Promise<void> {
   const db = getFirebaseDb();
   if (!db) return;
   const clean = normalizeLedgerForSync(state);
   const ref = doc(db, 'users', uid);
-  await setDoc(ref, {
-    balances: clean.balances,
-    entries: clean.entries,
-    updatedAt: Date.now(),
-  });
+  await setDoc(
+    ref,
+    {
+      balances: clean.balances,
+      entries: clean.entries,
+      updatedAt,
+    },
+    { merge: true }
+  );
 }
 
 export function subscribeUserLedger(
   uid: string,
-  onRemoteState: (state: LedgerState) => void,
+  onRemoteState: (remote: RemoteLedgerSnapshot) => void,
   onError?: (error: Error) => void
 ): Unsubscribe {
   const db = getFirebaseDb();
@@ -226,9 +278,16 @@ export function subscribeUserLedger(
       if (!snap.exists()) return;
       if (snap.metadata.hasPendingWrites) return;
       const data = snap.data();
+      const updatedAt =
+        typeof data?.updatedAt === 'number' && Number.isFinite(data.updatedAt)
+          ? data.updatedAt
+          : 0;
       onRemoteState({
-        balances: sanitizeBalances(data?.balances),
-        entries: sanitizeEntriesFromRemote(data?.entries),
+        state: {
+          balances: sanitizeBalances(data?.balances),
+          entries: sanitizeEntriesFromRemote(data?.entries),
+        },
+        updatedAt,
       });
     },
     (err) => {
