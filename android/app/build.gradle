@@ -1,4 +1,10 @@
+import groovy.json.JsonSlurper
+
 apply plugin: 'com.android.application'
+
+def pkgFile = file('../../package.json')
+def appVersionName = pkgFile.exists() ? (new JsonSlurper().parse(pkgFile).version ?: "1.0.0") : "1.0.0"
+def ciRunNumber = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger()
 
 android {
     namespace = "app.vercel.sable"
@@ -7,8 +13,8 @@ android {
         applicationId "app.vercel.sable"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode ciRunNumber
+        versionName appVersionName
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

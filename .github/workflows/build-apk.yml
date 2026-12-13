@@ -8,28 +8,35 @@ on:
     paths-ignore:
       - '**.md'
 
+permissions:
+  contents: write
+
 jobs:
   build-apk:
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node.js 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '22'
           cache: 'npm'
 
       - name: Setup Java JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: 'temurin'
           java-version: '21'
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Read app version
+        id: app_version
+        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
 
       - name: Build web app
         env:
@@ -48,7 +55,9 @@ jobs:
           chmod +x android/gradlew
 
       - name: Build Android APK
+        id: build_apk
         env:
+          VERSION: ${{ steps.app_version.outputs.version }}
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
@@ -63,16 +72,27 @@ jobs:
               -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
               -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
               -Pandroid.injected.signing.key.password="$ANDROID_KEY_PASSWORD"
-            cp app/build/outputs/apk/release/*.apk ../apk-output/
+            cp app/build/outputs/apk/release/*.apk "../apk-output/SABLE-v${VERSION}.apk"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
           else
             cd android
             ./gradlew assembleDebug
             keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android -keypass android || true
-            cp app/build/outputs/apk/debug/*.apk ../apk-output/
+            cp app/build/outputs/apk/debug/*.apk "../apk-output/SABLE-v${VERSION}.apk"
+            echo "signed=false" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: sable-android-apk
-          path: apk-output/*.apk
+          path: apk-output/SABLE-v${{ steps.app_version.outputs.version }}.apk
+
+      - name: Create or update GitHub Release
+        if: steps.build_apk.outputs.signed == 'true'
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: v${{ steps.app_version.outputs.version }}
+          name: SABLE v${{ steps.app_version.outputs.version }}
+          files: apk-output/SABLE-v${{ steps.app_version.outputs.version }}.apk
+          generate_release_notes: true
