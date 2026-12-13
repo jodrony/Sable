@@ -91,7 +91,7 @@ export function WelcomeFlow({ onComplete }: WelcomeFlowProps) {
                 </h1>
               </div>
 
-              <div className="obsidian-surface divide-y divide-white/[0.06] rounded-3xl px-5">
+              <div className="obsidian-surface divide-y divide-white/[0.06] rounded-[20px] px-5">
                 <label className="flex min-h-[60px] cursor-text items-center justify-between gap-4 py-3">
                   <span className="flex items-center gap-2.5 text-[15px] font-medium text-[#F4F4F5]/90">
                     <span

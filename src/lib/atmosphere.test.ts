@@ -2,8 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   AMBIENT_PHASE_GRADIENTS,
+  ATMOSPHERE_STAGES,
+  buildAtmosphereBackground,
   getAmbientPhase,
+  getAtmosphereStage,
   getDayPeriod,
+  PRESET_GRADIENT_LIST,
   TODAY_ATMOSPHERE_GRADIENTS,
 } from './atmosphere';
 
@@ -40,4 +44,38 @@ test('getAmbientPhase maps all 4 local clock phases accurately', () => {
   assert.equal(getAmbientPhase(4), 'latenight');
   assert.ok(AMBIENT_PHASE_GRADIENTS.morning.includes('radial-gradient'));
   assert.ok(AMBIENT_PHASE_GRADIENTS.latenight.includes('radial-gradient'));
+});
+
+test('getAtmosphereStage covers all 4 daily windows accurately', () => {
+  assert.equal(ATMOSPHERE_STAGES.length, 4);
+  assert.equal(getAtmosphereStage(5 * 60).id, 'morning');
+  assert.equal(getAtmosphereStage(10 * 60 + 59).id, 'morning');
+  assert.equal(getAtmosphereStage(11 * 60).id, 'daylight');
+  assert.equal(getAtmosphereStage(16 * 60 + 59).id, 'daylight');
+  assert.equal(getAtmosphereStage(17 * 60).id, 'evening-dusk');
+  assert.equal(getAtmosphereStage(20 * 60 + 59).id, 'evening-dusk');
+  assert.equal(getAtmosphereStage(21 * 60).id, 'night');
+  assert.equal(getAtmosphereStage(23 * 60 + 59).id, 'night');
+  assert.equal(getAtmosphereStage(0).id, 'night');
+  assert.equal(getAtmosphereStage(4 * 60 + 59).id, 'night');
+
+  const morning = getAtmosphereStage(9 * 60 + 30);
+  assert.equal(morning.label, 'Morning Mist');
+  assert.equal(morning.tone, 'Mist Blue');
+  assert.ok(buildAtmosphereBackground(morning, 'dark').includes('#131B24'));
+  assert.ok(buildAtmosphereBackground(morning, 'light').includes('#E5ECF3'));
+  for (const stage of ATMOSPHERE_STAGES) {
+    assert.ok(stage.dark.accentTokens.accent.startsWith('#'));
+    assert.ok(stage.light.accentTokens.accent.startsWith('#'));
+    assert.notEqual(stage.dark.accentTokens.accent, stage.dark.wash);
+    assert.notEqual(stage.light.accentTokens.accent, stage.light.wash);
+  }
+  assert.equal(PRESET_GRADIENT_LIST.length, 5);
+  assert.equal(PRESET_GRADIENT_LIST[0].id, 'aurora-mineral');
+  for (const preset of PRESET_GRADIENT_LIST) {
+    assert.ok(preset.dark.accentTokens.accent.startsWith('#'));
+    assert.ok(preset.light.accentTokens.accent.startsWith('#'));
+    assert.ok(preset.dark.background.includes('linear-gradient'));
+    assert.ok(preset.light.background.includes('linear-gradient'));
+  }
 });

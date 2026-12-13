@@ -155,7 +155,7 @@ export function MonthTab({
       ? 'bg-rose-400/80'
       : budgetPct >= 80
         ? 'bg-amber-300/80'
-        : 'bg-[#C2A878]';
+        : 'bg-[var(--accent)]';
   const budgetRemaining = monthlyBudget ? Math.round((monthlyBudget - monthTotal) * 100) / 100 : 0;
   const pacePct = isViewingCurrentMonth
     ? Math.min(100, Math.max(0, (initialDate.day / daysInViewedMonth) * 100))
@@ -181,7 +181,7 @@ export function MonthTab({
           <ChevronLeft className="h-4 w-4" />
         </motion.button>
 
-        <h1 className="text-[16px] font-medium tracking-[-0.01em] text-[#F4F4F5]/90">
+        <h1 className="text-[16px] font-medium tracking-[-0.01em] tabular-nums text-[#F4F4F5]/90">
           {formatMonthHeading(viewYear, viewMonth)}
         </h1>
 
@@ -225,7 +225,7 @@ export function MonthTab({
           {editingBudget ? (
             <form
               onSubmit={handleSaveBudget}
-              className="obsidian-surface flex flex-col gap-2.5 rounded-3xl p-3.5"
+              className="obsidian-surface flex flex-col gap-2.5 rounded-[20px] p-3.5"
             >
               <div className="flex items-center justify-between px-1">
                 <span className="text-[12.5px] font-medium text-[#8E8E93]">Monthly budget</span>
@@ -265,14 +265,14 @@ export function MonthTab({
                 )}
                 <button
                   type="submit"
-                  className="min-h-[40px] rounded-2xl bg-[#F4F4F5] px-4 text-[13px] font-semibold text-[#050506] transition-colors hover:bg-white"
+                  className="accent-btn min-h-[40px] rounded-2xl px-4 text-[13px] font-semibold"
                 >
                   Save
                 </button>
               </div>
             </form>
           ) : monthlyBudget !== null ? (
-            <div className="obsidian-surface flex flex-col gap-2.5 rounded-3xl px-4 py-3.5">
+            <div className="obsidian-surface flex flex-col gap-2.5 rounded-[20px] px-4 py-3.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[12.5px] font-medium text-[#8E8E93]">Monthly budget</span>
                 <button
@@ -337,7 +337,7 @@ export function MonthTab({
         </div>
       )}
 
-      <div className="obsidian-surface mt-5 rounded-3xl p-3.5">
+      <div className="obsidian-surface mt-5 rounded-[20px] p-3.5">
         <div className="grid grid-cols-7 gap-1 pb-2.5">
           {WEEKDAYS.map((day, idx) => (
             <span
@@ -394,7 +394,7 @@ export function MonthTab({
       </div>
 
       {/* Compact smoked obsidian capsule: Daily avg & Peak day */}
-      <div className="liquid-glass-subtle transform-gpu mt-3.5 grid grid-cols-2 divide-x divide-white/[0.08] rounded-3xl px-2 py-3">
+      <div className="liquid-glass-subtle transform-gpu mt-3.5 grid grid-cols-2 divide-x divide-white/[0.08] rounded-[20px] px-2 py-3">
         <div className="flex flex-col items-center justify-center px-3 text-center">
           <span className="text-[12px] font-normal text-[#8E8E93]">Daily avg</span>
           <span className="mt-1 text-[17px] font-semibold tracking-[-0.01em] text-[#F4F4F5]">
@@ -430,7 +430,7 @@ export function MonthTab({
         {activeSheetDateKey && (
           <div>
             <div className="flex items-baseline justify-between pb-4">
-              <h2 className="text-[17px] font-medium text-[#8E8E93]">
+              <h2 className="text-[17px] font-medium tabular-nums text-[#8E8E93]">
                 {formatDaySheetDate(activeSheetDateKey)}
               </h2>
               <p className="text-[24px] font-semibold tracking-[-0.02em] text-[#F4F4F5] tabular-nums">

@@ -24,6 +24,54 @@
       href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
+    <script>
+      (function () {
+        try {
+          var raw = localStorage.getItem('sable_appearance_prefs');
+          var prefs = raw ? JSON.parse(raw) : {};
+          var mode = prefs && (prefs.themeMode === 'light' || prefs.themeMode === 'dark' || prefs.themeMode === 'system')
+            ? prefs.themeMode
+            : 'dark';
+          var motion = prefs && (prefs.motionMode === 'fluid' || prefs.motionMode === 'reduced' || prefs.motionMode === 'off')
+            ? prefs.motionMode
+            : 'fluid';
+          var legacyMap = { sage: 'moss', glacier: 'cobalt', lavender: 'plum', amber: 'brass', rose: 'terracotta' };
+          var rawAccent = prefs && typeof prefs.accentId === 'string' ? prefs.accentId : 'sand';
+          var accent = legacyMap[rawAccent] || rawAccent;
+          var surface = prefs && (prefs.surfaceStyle === 'solid' || prefs.surfaceStyle === 'atmosphere' || prefs.surfaceStyle === 'gradient')
+            ? prefs.surfaceStyle
+            : 'solid';
+          var resolved = mode === 'system'
+            ? (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+            : mode;
+          var accents = {
+            sand: { dark: ['#D6B48C', '#0B0C0E', 'rgba(214,180,140,0.16)', 'rgba(214,180,140,0.40)', 'rgba(214,180,140,0.15)'], light: ['#8C6239', '#FFFFFF', 'rgba(140,98,57,0.15)', 'rgba(140,98,57,0.38)', 'rgba(140,98,57,0.11)'] },
+            terracotta: { dark: ['#D97757', '#0B0C0E', 'rgba(217,119,87,0.16)', 'rgba(217,119,87,0.40)', 'rgba(217,119,87,0.15)'], light: ['#B5492B', '#FFFFFF', 'rgba(181,73,43,0.15)', 'rgba(181,73,43,0.38)', 'rgba(181,73,43,0.11)'] },
+            moss: { dark: ['#7FA68A', '#0B0C0E', 'rgba(127,166,138,0.16)', 'rgba(127,166,138,0.40)', 'rgba(127,166,138,0.15)'], light: ['#3D6B4B', '#FFFFFF', 'rgba(61,107,75,0.15)', 'rgba(61,107,75,0.38)', 'rgba(61,107,75,0.11)'] },
+            cobalt: { dark: ['#7398B8', '#0B0C0E', 'rgba(115,152,184,0.16)', 'rgba(115,152,184,0.40)', 'rgba(115,152,184,0.15)'], light: ['#355C7D', '#FFFFFF', 'rgba(53,92,125,0.15)', 'rgba(53,92,125,0.38)', 'rgba(53,92,125,0.11)'] },
+            brass: { dark: ['#D4A359', '#0B0C0E', 'rgba(212,163,89,0.16)', 'rgba(212,163,89,0.40)', 'rgba(212,163,89,0.15)'], light: ['#9A6B21', '#FFFFFF', 'rgba(154,107,33,0.15)', 'rgba(154,107,33,0.38)', 'rgba(154,107,33,0.11)'] },
+            plum: { dark: ['#B87A96', '#0B0C0E', 'rgba(184,122,150,0.16)', 'rgba(184,122,150,0.40)', 'rgba(184,122,150,0.15)'], light: ['#823F5E', '#FFFFFF', 'rgba(130,63,94,0.15)', 'rgba(130,63,94,0.38)', 'rgba(130,63,94,0.11)'] }
+          };
+          var tok = (accents[accent] || accents.sand)[resolved];
+          var root = document.documentElement;
+          root.setAttribute('data-theme', resolved);
+          root.setAttribute('data-motion', motion);
+          root.setAttribute('data-accent', accents[accent] ? accent : 'sand');
+          root.setAttribute('data-surface', surface);
+          root.style.setProperty('--accent', tok[0]);
+          root.style.setProperty('--accent-contrast', tok[1]);
+          root.style.setProperty('--accent-surface', tok[2]);
+          root.style.setProperty('--accent-border', tok[3]);
+          root.style.setProperty('--accent-glow', tok[4]);
+          root.style.setProperty('--accent-soft', tok[2]);
+          root.style.setProperty('--accent-contrast-text', tok[1]);
+          root.classList.toggle('dark', resolved === 'dark');
+          root.classList.toggle('light', resolved === 'light');
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', resolved === 'light' ? '#F5F3EE' : '#070709');
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body class="h-full overflow-hidden bg-[#070709] text-[#F4F4F5] antialiased selection:bg-white/20 selection:text-white">
     <div id="root" class="h-full"></div>

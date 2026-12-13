@@ -189,6 +189,9 @@ export function parseAndValidateBackup(rawJson: string): BackupValidationResult 
       } else if (p.amount === null) {
         cleanPinned.amount = null;
       }
+      if (typeof p.category === 'string' && p.category.trim()) {
+        cleanPinned.category = p.category.trim();
+      }
       validatedPinnedItems.push(cleanPinned);
     }
   }

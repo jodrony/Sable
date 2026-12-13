@@ -353,6 +353,10 @@ export function useLedger(persistEnabled: boolean) {
     (input: Omit<PinnedItem, 'id' | 'createdAt'>) => {
       const cleanName = input.item.trim();
       if (!cleanName) return;
+      const cleanCategory =
+        typeof input.category === 'string' && input.category.trim()
+          ? input.category.trim()
+          : undefined;
       const newItem: PinnedItem = {
         id: makeEntryId(),
         item: cleanName,
@@ -362,12 +366,47 @@ export function useLedger(persistEnabled: boolean) {
             : null,
         source: input.source,
         type: input.type,
+        ...(cleanCategory ? { category: cleanCategory } : {}),
         createdAt: Date.now(),
       };
       touchUpdatedAt();
       setState((prev) => ({
         ...prev,
         pinnedItems: [newItem, ...(prev.pinnedItems ?? [])],
+      }));
+    },
+    [touchUpdatedAt]
+  );
+
+  const updatePinnedItem = useCallback(
+    (pinnedId: string, patch: Omit<PinnedItem, 'id' | 'createdAt'>) => {
+      const cleanName = patch.item.trim();
+      if (!cleanName) return;
+      const cleanCategory =
+        typeof patch.category === 'string' && patch.category.trim()
+          ? patch.category.trim()
+          : undefined;
+      touchUpdatedAt();
+      setState((prev) => ({
+        ...prev,
+        pinnedItems: (prev.pinnedItems ?? []).map((p) => {
+          if (p.id !== pinnedId) return p;
+          const updated: PinnedItem = {
+            id: p.id,
+            item: cleanName,
+            amount:
+              typeof patch.amount === 'number' && Number.isFinite(patch.amount) && patch.amount > 0
+                ? Math.round(patch.amount * 100) / 100
+                : null,
+            source: patch.source,
+            type: patch.type,
+            createdAt: p.createdAt,
+          };
+          if (cleanCategory) {
+            updated.category = cleanCategory;
+          }
+          return updated;
+        }),
       }));
     },
     [touchUpdatedAt]
@@ -492,6 +531,7 @@ export function useLedger(persistEnabled: boolean) {
     markGoalBought,
     deleteBuyingGoal,
     addPinnedItem,
+    updatePinnedItem,
     deletePinnedItem,
     initializeStartingBalances,
     replaceLedger,

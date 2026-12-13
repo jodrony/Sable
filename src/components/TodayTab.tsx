@@ -6,7 +6,7 @@ import { haptic } from '../lib/haptics';
 import { computeSourceSplit, type FrequentChip } from '../lib/ledgerMath';
 import { TAP_SPRING } from '../lib/motion';
 import { usePWAInstall } from '../hooks/usePWAInstall';
-import type { Balances, LedgerEntry, SpendBySource } from '../types/ledger';
+import type { Balances, LedgerEntry, PinnedItem, SpendBySource } from '../types/ledger';
 import { AnimatedRupee } from './glass/AnimatedRupee';
 import { EntryRow } from './EntryRow';
 
@@ -18,6 +18,7 @@ interface TodayTabProps {
   spentTodayBySource: SpendBySource;
   entries: LedgerEntry[];
   frequentChips?: FrequentChip[];
+  pinnedItems?: PinnedItem[];
   cloudSyncStatus?: 'off' | 'live' | 'syncing' | 'offline';
   splitPulseKey: number;
   onQuickAdjust: () => void;
@@ -37,6 +38,7 @@ export function TodayTab({
   spentTodayBySource,
   entries,
   frequentChips = [],
+  pinnedItems = [],
   cloudSyncStatus = 'off',
   splitPulseKey,
   onQuickAdjust,
@@ -55,12 +57,17 @@ export function TodayTab({
       className="flex w-full flex-col pt-8 pb-24"
       aria-label="Today"
     >
-      <div className="flex items-center justify-between">
-        <p className="text-[15px] font-medium text-[#8E8E93]">
-          {formatTodayHeading(todayKey)}
-        </p>
+      <header className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-[21px] font-semibold leading-tight tracking-[-0.025em] tabular-nums text-[#F4F4F5]">
+            {formatTodayHeading(todayKey)}
+          </p>
+          <p className="mt-0.5 text-[12px] font-medium tabular-nums text-[#8E8E93]/80">
+            {todayKey.slice(0, 4)}
+          </p>
+        </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex shrink-0 items-center gap-2 pt-0.5">
           {isInstallable && (
             <motion.button
               type="button"
@@ -68,25 +75,9 @@ export function TodayTab({
               transition={TAP_SPRING}
               onClick={() => void install()}
               aria-label="Install SABLE"
-              className="liquid-glass-subtle transform-gpu flex h-7 w-7 items-center justify-center rounded-full text-[#8E8E93] transition-colors hover:text-[#F4F4F5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+              className="liquid-glass-subtle transform-gpu flex h-8 w-8 items-center justify-center rounded-full text-[#8E8E93] transition-colors hover:text-[#F4F4F5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
             >
               <Download className="h-3.5 w-3.5" />
-            </motion.button>
-          )}
-          {onOpenSavedItems && (
-            <motion.button
-              type="button"
-              whileTap={{ scale: 0.94 }}
-              transition={TAP_SPRING}
-              onClick={() => {
-                haptic('light');
-                onOpenSavedItems();
-              }}
-              aria-label="Saved items"
-              title="Saved items"
-              className="transform-gpu flex h-8 w-8 items-center justify-center rounded-full text-[#8E8E93]/70 transition-colors hover:bg-white/[0.05] hover:text-[#F4F4F5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
-            >
-              <Bookmark aria-hidden="true" className="h-3.5 w-3.5" />
             </motion.button>
           )}
           <motion.button
@@ -95,7 +86,7 @@ export function TodayTab({
             transition={TAP_SPRING}
             onClick={onOpenSettings}
             aria-label="Data and settings"
-            className="transform-gpu inline-flex min-h-[32px] items-center gap-1.5 rounded-full px-2 py-1 text-[#8E8E93]/70 transition-colors hover:bg-white/[0.05] hover:text-[#F4F4F5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+            className="transform-gpu inline-flex min-h-[32px] items-center gap-1.5 rounded-full px-2.5 py-1 text-[#8E8E93]/80 transition-colors hover:bg-white/[0.05] hover:text-[#F4F4F5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
           >
             <span className="select-none text-[11px] font-semibold tracking-[0.26em]">
               SABLE
@@ -113,16 +104,16 @@ export function TodayTab({
                 }`}
               />
             )}
-            <SlidersHorizontal aria-hidden="true" className="h-3 w-3 opacity-80" />
+            <SlidersHorizontal aria-hidden="true" className="h-3.5 w-3.5 opacity-80" />
           </motion.button>
         </div>
-      </div>
+      </header>
 
       <div className="mt-6">
         <p className="text-[14px] font-normal text-[#8E8E93]">Spendable</p>
         <div className="mt-1.5 flex items-center gap-3.5">
           <h1 className="text-[44px] font-semibold leading-none tracking-[-0.03em] text-[#F4F4F5]">
-            <AnimatedRupee value={spendable} />
+            <AnimatedRupee value={spendable} accentSymbol />
           </h1>
           <motion.button
             type="button"
@@ -147,7 +138,7 @@ export function TodayTab({
             style={{ width: `${onlinePct}%` }}
           />
           <div
-            className="h-full rounded-full bg-[#C2A878] transition-[width] duration-300 ease-out"
+            className="h-full rounded-full bg-[var(--accent)] transition-[width] duration-300 ease-out"
             style={{ width: `${cashPct}%` }}
           />
           {splitPulseKey > 0 && (
@@ -164,61 +155,68 @@ export function TodayTab({
       </div>
 
       <div className="mt-6">
-        <p className="text-[13px] font-normal text-[#8E8E93]">Spent today</p>
-        <p className="mt-1 text-[24px] font-semibold leading-none tracking-[-0.02em] text-[#F4F4F5]">
-          <AnimatedRupee value={spentToday} />
-        </p>
-        <p
-          aria-label={`Today spend breakdown: Online ${formatINR(spentTodayBySource.online)}, Cash ${formatINR(spentTodayBySource.cash)}`}
-          className="mt-2 flex items-center gap-2 text-[13px] text-[#8E8E93] tabular-nums"
-        >
-          <span className="inline-flex items-center gap-1.5">
-            <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[#94A3B8]" />
-            <span>Online</span>
-            <span className="font-medium text-[#F4F4F5]/82">{formatINR(spentTodayBySource.online)}</span>
-          </span>
-          <span aria-hidden="true" className="text-white/22">·</span>
-          <span className="inline-flex items-center gap-1.5">
-            <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[#C2A878]" />
-            <span>Cash</span>
-            <span className="font-medium text-[#F4F4F5]/82">{formatINR(spentTodayBySource.cash)}</span>
-          </span>
-        </p>
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <p className="text-[13px] font-normal text-[#8E8E93]">Spent today</p>
+            <p className="mt-1 text-[24px] font-semibold leading-none tracking-[-0.02em] text-[#F4F4F5]">
+              <AnimatedRupee value={spentToday} />
+            </p>
+            <p
+              aria-label={`Today spend breakdown: Online ${formatINR(spentTodayBySource.online)}, Cash ${formatINR(spentTodayBySource.cash)}`}
+              className="mt-2 flex items-center gap-2 text-[13px] text-[#8E8E93] tabular-nums"
+            >
+              <span className="inline-flex items-center gap-1.5">
+                <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[#94A3B8]" />
+                <span>Online</span>
+                <span className="font-medium text-[#F4F4F5]/82">{formatINR(spentTodayBySource.online)}</span>
+              </span>
+              <span aria-hidden="true" className="text-white/22">·</span>
+              <span className="inline-flex items-center gap-1.5">
+                <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[#C2A878]" />
+                <span>Cash</span>
+                <span className="font-medium text-[#F4F4F5]/82">{formatINR(spentTodayBySource.cash)}</span>
+              </span>
+            </p>
+          </div>
+
+          {onOpenSavedItems && (
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.94 }}
+              transition={TAP_SPRING}
+              onClick={() => {
+                haptic('light');
+                onOpenSavedItems();
+              }}
+              aria-label={
+                pinnedItems.length > 0
+                  ? `Saved items (${pinnedItems.length})`
+                  : 'Saved items'
+              }
+              title="Saved items"
+              className="liquid-glass-subtle transform-gpu inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] font-medium text-[#F4F4F5]/85 transition-colors hover:border-white/[0.18] hover:text-[#F4F4F5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+            >
+              <Bookmark aria-hidden="true" className="h-3.5 w-3.5 text-[var(--accent)]" />
+              {pinnedItems.length > 0 && (
+                <span
+                  style={{
+                    backgroundColor: 'var(--accent-surface)',
+                    color: 'var(--accent)',
+                  }}
+                  className="rounded-full px-1.5 py-[1px] text-[10.5px] font-semibold leading-none tabular-nums"
+                >
+                  {pinnedItems.length}
+                </span>
+              )}
+            </motion.button>
+          )}
+        </div>
       </div>
 
-      {frequentChips.length > 0 && (
-        <div
-          aria-label="Frequent expenses"
-          className="no-scrollbar mt-5 -mx-1 flex items-center gap-2 overflow-x-auto px-1 pb-0.5"
-        >
-          {frequentChips.map((chip) => (
-            <motion.button
-              key={chip.key}
-              type="button"
-              whileTap={{ scale: 0.95 }}
-              transition={TAP_SPRING}
-              onClick={() => onQuickTapChip?.(chip)}
-              aria-label={`Quick log ${chip.item} ${formatINR(chip.amount)} via ${chip.source === 'online' ? 'Online' : 'Cash'}`}
-              className="obsidian-surface transform-gpu inline-flex shrink-0 items-center gap-2 rounded-full px-3.5 py-2 text-[13px] font-medium text-[#F4F4F5]/90 transition-colors hover:border-white/[0.16] hover:text-[#F4F4F5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
-            >
-              <span
-                aria-hidden="true"
-                className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                  chip.source === 'online' ? 'bg-[#94A3B8]' : 'bg-[#C2A878]'
-                }`}
-              />
-              <span className="max-w-[110px] truncate">{chip.item}</span>
-              <span className="text-[#8E8E93]">·</span>
-              <span className="tabular-nums text-[#F4F4F5]/85">{formatINR(chip.amount)}</span>
-            </motion.button>
-          ))}
-        </div>
-      )}
-
-      <div className={frequentChips.length > 0 ? 'mt-4' : 'mt-6'} aria-label="Today's expenses">
-        <div className="obsidian-surface rounded-3xl px-4">
+      <div className="mt-4" aria-label="Today's expenses">
+        <div className="obsidian-surface rounded-[20px] px-4">
           {entries.length > 0 ? (
-            <div className="divide-y divide-white/[0.06]">
+            <div className="divide-y divide-white/[0.08]">
               <AnimatePresence initial={false}>
                 {entries.map((entry) => (
                   <EntryRow
@@ -236,6 +234,35 @@ export function TodayTab({
           )}
         </div>
       </div>
+
+      {frequentChips.length > 0 && (
+        <div
+          aria-label="Frequent expenses"
+          className="no-scrollbar mt-3 -mx-1 flex items-center gap-2 overflow-x-auto px-1 pb-0.5"
+        >
+          {frequentChips.map((chip) => (
+            <motion.button
+              key={chip.key}
+              type="button"
+              whileTap={{ scale: 0.95 }}
+              transition={TAP_SPRING}
+              onClick={() => onQuickTapChip?.(chip)}
+              aria-label={`Quick log ${chip.item} ${formatINR(chip.amount)} via ${chip.source === 'online' ? 'Online' : 'Cash'}`}
+              className="obsidian-surface transform-gpu inline-flex shrink-0 items-center gap-2 rounded-2xl px-3.5 py-2 text-[13px] font-medium text-[#F4F4F5]/90 transition-colors hover:border-white/[0.16] hover:text-[#F4F4F5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+            >
+              <span
+                aria-hidden="true"
+                className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                  chip.source === 'online' ? 'bg-[#94A3B8]' : 'bg-[#C2A878]'
+                }`}
+              />
+              <span className="max-w-[110px] truncate">{chip.item}</span>
+              <span className="text-[#8E8E93]">·</span>
+              <span className="tabular-nums text-[#F4F4F5]/85">{formatINR(chip.amount)}</span>
+            </motion.button>
+          ))}
+        </div>
+      )}
     </section>
   );
 }

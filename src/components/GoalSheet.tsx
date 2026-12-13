@@ -210,7 +210,7 @@ export function GoalSheet({
               disabled={!canSaveForm}
               className={`transform-gpu min-h-[48px] rounded-full text-[15px] font-semibold transition-colors ${
                 canSaveForm
-                  ? 'bg-[#F4F4F5] text-[#050506] hover:bg-white'
+                  ? 'accent-btn'
                   : 'cursor-not-allowed border border-white/[0.08] bg-white/[0.06] text-[#8E8E93]/60'
               }`}
             >
@@ -299,7 +299,7 @@ export function GoalSheet({
             disabled={!hasValidDelta}
             className={`transform-gpu min-h-[48px] w-full rounded-full text-[15px] font-semibold transition-colors ${
               hasValidDelta
-                ? 'bg-[#F4F4F5] text-[#050506] hover:bg-white'
+                ? 'accent-btn'
                 : 'cursor-not-allowed border border-white/[0.08] bg-white/[0.06] text-[#8E8E93]/60'
             }`}
           >

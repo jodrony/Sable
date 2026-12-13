@@ -15,3 +15,6 @@ coverage/
 !.env.example
 android/app/*.jks
 android/app/*.keystore
+*.jks
+*.keystore
+*.p12

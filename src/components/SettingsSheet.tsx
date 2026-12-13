@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Cloud, Download, LogOut, RefreshCw, Trash2, Upload } from 'lucide-react';
+import { ChevronRight, Cloud, Download, Info, LogOut, Palette, RefreshCw, Trash2, Upload } from 'lucide-react';
 import {
   createBackupPayload,
   formatBackupFilename,
@@ -26,6 +26,8 @@ interface SettingsSheetProps {
   onConnectGoogleSync?: () => void;
   onSyncNow?: () => void;
   onDisconnectGoogleSync?: () => void;
+  onOpenAppearance?: () => void;
+  onOpenAbout?: () => void;
   onClose: () => void;
   onBackupExported: (exportedIso: string) => void;
   onRestoreBackup: (nextState: LedgerState) => void;
@@ -49,6 +51,8 @@ export function SettingsSheet({
   onConnectGoogleSync,
   onSyncNow,
   onDisconnectGoogleSync,
+  onOpenAppearance,
+  onOpenAbout,
   onClose,
   onBackupExported,
   onRestoreBackup,
@@ -69,18 +73,8 @@ export function SettingsSheet({
     updateStatus();
     window.addEventListener('online', updateStatus);
     window.addEventListener('offline', updateStatus);
-    const formatSyncedLabel = (ts: number | null): string | null => {
-    if (!ts) return null;
-    if (Date.now() - ts < 60_000) return 'Synced just now';
-    return `Synced ${new Date(ts).toLocaleTimeString('en-IN', {
-      hour: 'numeric',
-      minute: '2-digit',
-    })}`;
-  };
 
-  const syncedLabel = formatSyncedLabel(lastSyncedAt);
-
-  return () => {
+    return () => {
       window.removeEventListener('online', updateStatus);
       window.removeEventListener('offline', updateStatus);
     };
@@ -109,18 +103,7 @@ export function SettingsSheet({
       });
     }, 1000);
 
-    const formatSyncedLabel = (ts: number | null): string | null => {
-    if (!ts) return null;
-    if (Date.now() - ts < 60_000) return 'Synced just now';
-    return `Synced ${new Date(ts).toLocaleTimeString('en-IN', {
-      hour: 'numeric',
-      minute: '2-digit',
-    })}`;
-  };
-
-  const syncedLabel = formatSyncedLabel(lastSyncedAt);
-
-  return () => window.clearInterval(timer);
+    return () => window.clearInterval(timer);
   }, [wipeStep]);
 
   const handleExport = () => {
@@ -225,13 +208,13 @@ export function SettingsSheet({
           </div>
         )}
 
-        {/* Cloud Sync (opt-in) */}
+        {/* 1. Data & Sync */}
         <div className="flex flex-col gap-2.5">
           <p className="px-1 text-[13px] font-medium text-[#8E8E93]">
-            Cloud Sync
+            Data & Sync
           </p>
 
-          <div className="obsidian-surface divide-y divide-white/[0.06] rounded-3xl px-2 py-1">
+          <div className="obsidian-surface divide-y divide-white/[0.06] rounded-[20px] px-2 py-1">
             {!isCloudAvailable ? (
               <div
                 aria-disabled="true"
@@ -347,13 +330,14 @@ export function SettingsSheet({
           </div>
         </div>
 
-        {/* Backup & Restore */}
+        {/* 2. Backup & Restore */}
         <div className="flex flex-col gap-2.5">
-          <p className="px-1 text-[13px] font-medium text-[#8E8E93]">
-            Backup & Restore
-          </p>
+          <div className="flex items-baseline justify-between px-1">
+            <p className="text-[13px] font-medium text-[#8E8E93]">Backup & Restore</p>
+            <span className="text-[11.5px] text-[#8E8E93]/70">Export, import</span>
+          </div>
 
-          <div className="obsidian-surface divide-y divide-white/[0.06] rounded-3xl px-2 py-1">
+          <div className="obsidian-surface divide-y divide-white/[0.06] rounded-[20px] px-2 py-1">
             {/* Export data: Upload icon (arrow pointing UP out of a tray — data going out) */}
             <motion.button
               type="button"
@@ -395,6 +379,63 @@ export function SettingsSheet({
           )}
         </div>
 
+        {/* 3. Preferences & 4. About SABLE */}
+        {(onOpenAppearance || onOpenAbout) && (
+          <div className="obsidian-surface divide-y divide-white/[0.06] rounded-[20px] px-2 py-1">
+            {onOpenAppearance && (
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.97 }}
+                transition={TAP_SPRING}
+                onClick={() => {
+                  haptic('light');
+                  onOpenAppearance();
+                }}
+                className="transform-gpu flex min-h-[58px] w-full items-center justify-between gap-3 rounded-2xl px-3.5 py-2 text-left transition-colors hover:bg-white/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+              >
+                <span className="flex min-w-0 items-center gap-3">
+                  <Palette aria-hidden="true" className="h-4 w-4 shrink-0 text-[#8E8E93]" />
+                  <span className="min-w-0">
+                    <span className="block text-[15px] font-medium text-[#F4F4F5]/92">
+                      Preferences
+                    </span>
+                    <span className="block truncate text-[12px] text-[#8E8E93]">
+                      Appearance, motion and personalisation
+                    </span>
+                  </span>
+                </span>
+                <ChevronRight aria-hidden="true" className="h-4 w-4 shrink-0 text-[#8E8E93]" />
+              </motion.button>
+            )}
+
+            {onOpenAbout && (
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.97 }}
+                transition={TAP_SPRING}
+                onClick={() => {
+                  haptic('light');
+                  onOpenAbout();
+                }}
+                className="transform-gpu flex min-h-[58px] w-full items-center justify-between gap-3 rounded-2xl px-3.5 py-2 text-left transition-colors hover:bg-white/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+              >
+                <span className="flex min-w-0 items-center gap-3">
+                  <Info aria-hidden="true" className="h-4 w-4 shrink-0 text-[#8E8E93]" />
+                  <span className="min-w-0">
+                    <span className="block text-[15px] font-medium text-[#F4F4F5]/92">
+                      About SABLE
+                    </span>
+                    <span className="block truncate text-[12px] text-[#8E8E93]">
+                      Creator, website, GitHub and app details
+                    </span>
+                  </span>
+                </span>
+                <ChevronRight aria-hidden="true" className="h-4 w-4 shrink-0 text-[#8E8E93]" />
+              </motion.button>
+            )}
+          </div>
+        )}
+
         {/* Two-Step Clear All Data */}
         <div>
           <AnimatePresence mode="wait" initial={false}>
@@ -428,7 +469,7 @@ export function SettingsSheet({
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -4 }}
                 transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-                className="transform-gpu rounded-3xl border border-red-400/20 bg-red-500/[0.06] p-4"
+                className="transform-gpu rounded-[20px] border border-red-400/20 bg-red-500/[0.06] p-4"
               >
                 <p className="text-[14px] leading-snug text-[#F4F4F5]/90">
                   Wipes all items, Cash, Online, and Groww.

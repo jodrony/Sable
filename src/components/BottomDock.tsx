@@ -21,7 +21,7 @@ export function BottomDock({
   onOpenAdd,
 }: BottomDockProps) {
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center bg-gradient-to-t from-[#070709] via-[#070709]/80 to-transparent px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-6">
+    <div className="dock-scrim pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center bg-gradient-to-t from-[#070709] via-[#070709]/80 to-transparent px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-6">
       <div className="pointer-events-auto flex items-center gap-3">
         <nav
           aria-label="Primary"
@@ -68,13 +68,9 @@ export function BottomDock({
           whileHover={{ scale: 1.03 }}
           transition={TAP_SPRING}
           onClick={onOpenAdd}
-          className="liquid-glass-dock transform-gpu will-change-transform relative flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-full text-[#F4F4F5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50"
+          className="accent-btn transform-gpu will-change-transform relative flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50"
         >
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-x-3 top-0 h-px bg-gradient-to-r from-transparent via-white/30 to-transparent"
-          />
-          <Plus className="h-5 w-5 stroke-[2]" />
+          <Plus className="h-5 w-5 stroke-[2.2]" />
         </motion.button>
       </div>
     </div>

@@ -105,7 +105,7 @@ export function NetWorthTab({
       <div className="text-center">
         <p className="text-[14px] font-normal text-[#8E8E93]">Spendable</p>
         <h1 className="mt-2 text-[44px] font-semibold leading-none tracking-[-0.03em] text-[#F4F4F5]">
-          <AnimatedRupee value={spendable} />
+          <AnimatedRupee value={spendable} accentSymbol />
         </h1>
       </div>
 
@@ -116,7 +116,7 @@ export function NetWorthTab({
           transition={TAP_SPRING}
           onClick={() => onAdjustAccount('online')}
           aria-label={`Online balance ${formatINR(balances.online)}`}
-          className="liquid-glass transform-gpu will-change-transform flex min-h-[92px] flex-col justify-between rounded-3xl px-5 py-4 text-left transition-colors hover:border-white/[0.14] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+          className="liquid-glass transform-gpu will-change-transform flex min-h-[92px] flex-col justify-between rounded-[20px] px-5 py-4 text-left transition-colors hover:border-white/[0.14] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
         >
           <span className="flex items-center gap-2 text-[13px] font-medium text-[#8E8E93]">
             <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[#94A3B8]" />
@@ -133,7 +133,7 @@ export function NetWorthTab({
           transition={TAP_SPRING}
           onClick={() => onAdjustAccount('cash')}
           aria-label={`Cash balance ${formatINR(balances.cash)}`}
-          className="liquid-glass transform-gpu will-change-transform flex min-h-[92px] flex-col justify-between rounded-3xl px-5 py-4 text-left transition-colors hover:border-white/[0.14] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+          className="liquid-glass transform-gpu will-change-transform flex min-h-[92px] flex-col justify-between rounded-[20px] px-5 py-4 text-left transition-colors hover:border-white/[0.14] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
         >
           <span className="flex items-center gap-2 text-[13px] font-medium text-[#8E8E93]">
             <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[#C2A878]" />
@@ -173,7 +173,7 @@ export function NetWorthTab({
           className="transform-gpu will-change-transform"
         >
           {breakdownView === 'categories' ? (
-            <div className="obsidian-surface rounded-3xl px-4 py-1">
+            <div className="obsidian-surface rounded-[20px] px-4 py-1">
               {categoryBreakdown.length > 0 ? (
                 <div className="divide-y divide-white/[0.06]">
                   {categoryBreakdown.map((cat) => {
@@ -225,7 +225,7 @@ export function NetWorthTab({
                             className="h-[2px] w-full overflow-hidden rounded-full bg-white/[0.06]"
                           >
                             <div
-                              className="h-full rounded-full bg-[#F4F4F5]/30 transition-[width] duration-300 ease-out"
+                              className="h-full rounded-full bg-[var(--accent)]/60 transition-[width] duration-300 ease-out"
                               style={{ width: `${barWidth}%` }}
                             />
                           </div>
@@ -291,7 +291,7 @@ export function NetWorthTab({
               )}
             </div>
           ) : (
-            <div className="obsidian-surface rounded-3xl px-4">
+            <div className="obsidian-surface rounded-[20px] px-4">
               {topItems.length > 0 ? (
                 <div className="divide-y divide-white/[0.06]">
                   {topItems.map((item) => (
@@ -413,7 +413,7 @@ export function NetWorthTab({
                 return (
                   <div
                     key={goal.id}
-                    className="obsidian-surface flex flex-col gap-2.5 rounded-3xl px-4 py-3.5"
+                    className="obsidian-surface flex flex-col gap-2.5 rounded-[20px] px-4 py-3.5"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
@@ -422,7 +422,14 @@ export function NetWorthTab({
                             {goal.title}
                           </span>
                           {isReady && (
-                            <span className="rounded-full border border-[#C2A878]/30 bg-[#C2A878]/12 px-2 py-[2px] text-[10.5px] font-medium leading-none text-[#E2C89A]">
+                            <span
+                              style={{
+                                borderColor: 'var(--accent-border)',
+                                backgroundColor: 'var(--accent-surface)',
+                                color: 'var(--accent)',
+                              }}
+                              className="rounded-full border px-2 py-[2px] text-[10.5px] font-medium leading-none"
+                            >
                               Ready to buy
                             </span>
                           )}
@@ -446,7 +453,7 @@ export function NetWorthTab({
 
                     <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/[0.06]">
                       <div
-                        className="h-full rounded-full bg-[#C2A878] transition-[width] duration-300 ease-out"
+                        className="h-full rounded-full bg-[var(--accent)] transition-[width] duration-300 ease-out"
                         style={{ width: `${Math.max(pct, goal.savedAmount > 0 ? 3 : 0)}%` }}
                       />
                     </div>
@@ -494,7 +501,7 @@ export function NetWorthTab({
               })}
             </div>
           ) : (
-            <div className="obsidian-surface rounded-3xl px-4 py-5 text-center">
+            <div className="obsidian-surface rounded-[20px] px-4 py-5 text-center">
               <p className="text-[13px] text-[#8E8E93]/75">
                 No active buying goals yet.
               </p>
@@ -529,7 +536,7 @@ export function NetWorthTab({
                     transition={TAB_SPRING}
                     className="overflow-hidden"
                   >
-                    <div className="obsidian-surface mt-1.5 divide-y divide-white/[0.06] rounded-3xl px-4 py-1">
+                    <div className="obsidian-surface mt-1.5 divide-y divide-white/[0.06] rounded-[20px] px-4 py-1">
                       {boughtGoals.map((goal) => (
                         <div
                           key={goal.id}

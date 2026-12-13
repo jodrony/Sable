@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, MotionConfig, motion } from 'motion/react';
+import { AppearanceProvider, useAppearance } from './context/AppearanceContext';
 import { useLedger } from './hooks/useLedger';
 import { useCloudSync } from './hooks/useCloudSync';
 import { formatINR } from './lib/format';
 import { haptic } from './lib/haptics';
+import { notifySuccess, tapHeavy, tapTick } from './utils/haptics';
 import {
   getTabDirection,
   SHEET_SPRING,
@@ -40,6 +42,8 @@ import { EntrySheet } from './components/EntrySheet';
 import { EditEntrySheet } from './components/EditEntrySheet';
 import { BalanceAdjustSheet } from './components/BalanceAdjustSheet';
 import { SettingsSheet } from './components/SettingsSheet';
+import { AppearanceSheet } from './components/AppearanceSheet';
+import { AboutSableView } from './components/AboutSableView';
 import { SavedItemsDrawer } from './components/SavedItemsDrawer';
 import { GoalSheet, type GoalSheetRequest } from './components/GoalSheet';
 import { WelcomeFlow } from './components/WelcomeFlow';
@@ -99,6 +103,7 @@ function AppShell() {
     markGoalBought,
     deleteBuyingGoal,
     addPinnedItem,
+    updatePinnedItem,
     deletePinnedItem,
     initializeStartingBalances,
     replaceLedger,
@@ -119,6 +124,8 @@ function AppShell() {
   } | null>(null);
   const [savedItemsOpen, setSavedItemsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [appearanceOpen, setAppearanceOpen] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
   const [goalSheetRequest, setGoalSheetRequest] = useState<GoalSheetRequest>(null);
   const [editingEntry, setEditingEntry] = useState<LedgerEntry | null>(null);
   const [adjustTarget, setAdjustTarget] = useState<AccountKey | 'spendable' | null>(null);
@@ -173,7 +180,7 @@ function AppShell() {
 
   // Auto-dismiss Undo toast immediately whenever a sheet/modal opens or the tab changes
   useEffect(() => {
-    if (!hasOpenSheet) return;
+    if (!hasOpenSheet && !aboutOpen) return;
     setActiveToast((prev) => {
       if (prev?.kind === 'undo') {
         if (toastTimerRef.current !== null) {
@@ -184,7 +191,7 @@ function AppShell() {
       }
       return prev;
     });
-  }, [hasOpenSheet]);
+  }, [hasOpenSheet, aboutOpen]);
 
   useEffect(() => {
     setActiveToast((prev) => {
@@ -239,6 +246,8 @@ function AppShell() {
     entrySheetOpen ||
     savedItemsOpen ||
     settingsOpen ||
+    appearanceOpen ||
+    aboutOpen ||
     goalSheetRequest !== null ||
     editingEntry !== null ||
     adjustTarget !== null;
@@ -254,6 +263,8 @@ function AppShell() {
     entrySheetOpen,
     savedItemsOpen,
     settingsOpen,
+    appearanceOpen,
+    aboutOpen,
     goalSheetRequest,
     editingEntry,
     adjustTarget,
@@ -263,6 +274,8 @@ function AppShell() {
     entrySheetOpen,
     savedItemsOpen,
     settingsOpen,
+    appearanceOpen,
+    aboutOpen,
     goalSheetRequest,
     editingEntry,
     adjustTarget,
@@ -312,6 +325,14 @@ function AppShell() {
         setEntryInitialDraft(null);
         return;
       }
+      if (ctx.aboutOpen) {
+        setAboutOpen(false);
+        return;
+      }
+      if (ctx.appearanceOpen) {
+        setAppearanceOpen(false);
+        return;
+      }
       if (ctx.savedItemsOpen) {
         setSavedItemsOpen(false);
         return;
@@ -352,6 +373,14 @@ function AppShell() {
       if (ctx.entrySheetOpen) {
         setEntrySheetOpen(false);
         setEntryInitialDraft(null);
+        return;
+      }
+      if (ctx.aboutOpen) {
+        setAboutOpen(false);
+        return;
+      }
+      if (ctx.appearanceOpen) {
+        setAppearanceOpen(false);
         return;
       }
       if (ctx.savedItemsOpen) {
@@ -462,6 +491,7 @@ function AppShell() {
 
       if (typeof pinned.amount === 'number' && pinned.amount > 0) {
         const snapshot = cloneSnapshot(ledgerState);
+        notifySuccess();
         haptic('confirm');
         addEntry({
           item: pinned.item,
@@ -505,6 +535,8 @@ function AppShell() {
 
   const handleWipeAllData = () => {
     setSettingsOpen(false);
+    setAppearanceOpen(false);
+    setAboutOpen(false);
     setSavedItemsOpen(false);
     setGoalSheetRequest(null);
     setEntrySheetOpen(false);
@@ -574,6 +606,7 @@ function AppShell() {
                         spentTodayBySource={spentTodayBySource}
                         entries={todayEntries}
                         frequentChips={frequentChips}
+                        pinnedItems={pinnedItems}
                         cloudSyncStatus={cloudSyncStatus}
                         splitPulseKey={splitPulseKey}
                         onQuickAdjust={() => setAdjustTarget('spendable')}
@@ -687,6 +720,7 @@ function AppShell() {
               onClose={() => setSavedItemsOpen(false)}
               onSelectPinned={handleSelectPinnedItem}
               onAddPinned={addPinnedItem}
+              onUpdatePinned={updatePinnedItem}
               onDeletePinned={deletePinnedItem}
             />
 
@@ -699,6 +733,18 @@ function AppShell() {
               onMarkBought={handleMarkGoalBought}
               onDelete={deleteBuyingGoal}
             />
+
+            <AppearanceSheet
+              open={appearanceOpen}
+              onClose={() => setAppearanceOpen(false)}
+              onNotify={showToast}
+            />
+
+            <AnimatePresence>
+              {aboutOpen && (
+                <AboutSableView open={aboutOpen} onClose={() => setAboutOpen(false)} />
+              )}
+            </AnimatePresence>
 
             <BalanceAdjustSheet
               open={adjustTarget !== null}
@@ -725,6 +771,14 @@ function AppShell() {
               onConnectGoogleSync={() => void connectGoogleSync()}
               onSyncNow={() => void syncNow()}
               onDisconnectGoogleSync={() => void disconnectGoogleSync()}
+              onOpenAppearance={() => {
+                setSettingsOpen(false);
+                setAppearanceOpen(true);
+              }}
+              onOpenAbout={() => {
+                setSettingsOpen(false);
+                setAboutOpen(true);
+              }}
               onClose={() => setSettingsOpen(false)}
               onBackupExported={handleBackupExported}
               onRestoreBackup={handleRestoreBackup}
@@ -777,10 +831,65 @@ function AppShell() {
   );
 }
 
+function MotionShell() {
+  const { prefs } = useAppearance();
+
+  // Global capture-phase tactile feedback on any interactive control
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const interactiveSelector =
+      'button, [role="button"], [role="switch"], [role="tab"], a, input[type="checkbox"], select';
+
+    const handlePointerDown = (event: PointerEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (!target) return;
+      const interactive = target.closest(interactiveSelector) as HTMLElement | null;
+      if (!interactive) return;
+      if (
+        interactive.hasAttribute('disabled') ||
+        interactive.getAttribute('aria-disabled') === 'true' ||
+        interactive.hasAttribute('data-no-haptic')
+      ) {
+        return;
+      }
+      const override = interactive.getAttribute('data-haptic');
+      if (override === 'heavy') {
+        tapHeavy();
+        return;
+      }
+      if (override === 'success') {
+        return;
+      }
+      tapTick();
+    };
+
+    window.addEventListener('pointerdown', handlePointerDown, { capture: true, passive: true });
+    return () => window.removeEventListener('pointerdown', handlePointerDown, { capture: true });
+  }, []);
+
+  const motionTransition =
+    prefs.motionMode === 'off'
+      ? { duration: 0 }
+      : prefs.motionMode === 'reduced'
+        ? { duration: 0.14, ease: 'easeOut' as const }
+        : { type: 'spring' as const, stiffness: 400, damping: 30, mass: 0.8 };
+
+  return (
+    <MotionConfig
+      reducedMotion={prefs.motionMode === 'fluid' ? 'never' : 'always'}
+      transition={motionTransition}
+    >
+      <SheetDepthProvider>
+        <AppShell />
+      </SheetDepthProvider>
+    </MotionConfig>
+  );
+}
+
 export default function App() {
   return (
-    <SheetDepthProvider>
-      <AppShell />
-    </SheetDepthProvider>
+    <AppearanceProvider>
+      <MotionShell />
+    </AppearanceProvider>
   );
 }

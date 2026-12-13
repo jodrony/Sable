@@ -216,6 +216,9 @@ function sanitizePinnedItemForWrite(pinned: PinnedItem): PinnedItem {
   } else {
     clean.amount = null;
   }
+  if (typeof pinned.category === 'string' && pinned.category.trim()) {
+    clean.category = pinned.category.trim();
+  }
   return clean;
 }
 
@@ -248,6 +251,9 @@ function sanitizePinnedItemsFromRemote(raw: unknown): PinnedItem[] {
       clean.amount = Math.round(p.amount * 100) / 100;
     } else {
       clean.amount = null;
+    }
+    if (typeof p.category === 'string' && p.category.trim()) {
+      clean.category = p.category.trim();
     }
     list.push(clean);
   }

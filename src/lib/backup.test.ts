@@ -134,7 +134,7 @@ test('createBackupPayload and parseAndValidateBackup round-trip pinnedItems clea
   const withPinned: LedgerState = {
     ...sampleState,
     pinnedItems: [
-      { id: 'p1', item: 'Garage', amount: 10, source: 'cash', type: 'spend', createdAt: 3000 },
+      { id: 'p1', item: 'Garage', amount: 10, source: 'cash', type: 'spend', category: 'Travel', createdAt: 3000 },
       { id: 'p2', item: 'Snacks', amount: null, source: 'online', type: 'spend', createdAt: 4000 },
     ],
   };
@@ -143,6 +143,8 @@ test('createBackupPayload and parseAndValidateBackup round-trip pinnedItems clea
   assert.equal(result.ok, true);
   if (result.ok) {
     assert.deepEqual(result.state, withPinned);
+    assert.equal(result.state.pinnedItems?.[0].category, 'Travel');
+    assert.equal(result.state.pinnedItems?.[1].category, undefined);
   }
 });
 

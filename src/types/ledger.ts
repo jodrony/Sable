@@ -12,6 +12,7 @@ export interface PinnedItem {
   amount?: number | null;
   source: PaymentSource;
   type: PinnedEntryType;
+  category?: string | null;
   createdAt: number;
 }
 

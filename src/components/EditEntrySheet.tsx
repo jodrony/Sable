@@ -212,7 +212,7 @@ export function EditEntrySheet({
               onClick={handleApplyDelta}
               className={`transform-gpu shrink-0 rounded-xl px-3 py-1.5 text-[12.5px] font-semibold transition-colors ${
                 canApplyDelta
-                  ? 'bg-[#F4F4F5] text-[#050506] hover:bg-white'
+                  ? 'accent-btn'
                   : 'cursor-not-allowed bg-white/[0.06] text-[#8E8E93]/55'
               }`}
             >
@@ -344,7 +344,7 @@ export function EditEntrySheet({
             disabled={!canSave}
             className={`transform-gpu min-h-[48px] rounded-full text-[15px] font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 ${
               canSave
-                ? 'bg-[#F4F4F5] text-[#050506] shadow-[0_6px_24px_rgba(255,255,255,0.14)] hover:bg-white'
+                ? 'accent-btn'
                 : 'cursor-not-allowed border border-white/[0.08] bg-white/[0.06] text-[#8E8E93]/70'
             }`}
           >

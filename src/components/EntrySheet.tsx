@@ -394,7 +394,7 @@ export function EntrySheet({
                 disabled={!canSubmitManual}
                 className={`transform-gpu mt-1 min-h-[50px] w-full rounded-full text-[15px] font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 ${
                   canSubmitManual
-                    ? 'bg-[#F4F4F5] text-[#050506] shadow-[0_6px_24px_rgba(255,255,255,0.14)] hover:bg-white'
+                    ? 'accent-btn'
                     : 'cursor-not-allowed border border-white/[0.08] bg-white/[0.06] text-[#8E8E93]/70'
                 }`}
               >
@@ -517,7 +517,7 @@ export function EntrySheet({
                 disabled={!canSubmitAuto}
                 className={`transform-gpu min-h-[50px] w-full rounded-full text-[15px] font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 ${
                   canSubmitAuto
-                    ? 'bg-[#F4F4F5] text-[#050506] shadow-[0_6px_24px_rgba(255,255,255,0.14)] hover:bg-white'
+                    ? 'accent-btn'
                     : 'cursor-not-allowed border border-white/[0.08] bg-white/[0.06] text-[#8E8E93]/70'
                 }`}
               >

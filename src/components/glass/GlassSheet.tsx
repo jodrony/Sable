@@ -2,6 +2,7 @@ import { useEffect, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, animate, motion, useMotionValue, type PanInfo } from 'motion/react';
 import { SHEET_SPRING, shouldDismissSheetDrag } from '../../lib/motion';
+import { tapHeavy } from '../../utils/haptics';
 import { useRegisterOpenSheet } from './SheetDepthContext';
 
 interface GlassSheetProps {
@@ -18,6 +19,7 @@ export function GlassSheet({ open, onClose, ariaLabel, children }: GlassSheetPro
   useEffect(() => {
     if (!open) return;
     dragY.set(0);
+    tapHeavy();
   }, [open, dragY]);
 
   useEffect(() => {
@@ -71,7 +73,7 @@ export function GlassSheet({ open, onClose, ariaLabel, children }: GlassSheetPro
             onDragEnd={handleDragEnd}
             className="transform-gpu will-change-transform relative z-10 w-full max-w-md px-3 pb-3 pt-2"
           >
-            <div className="liquid-glass-sheet no-scrollbar relative max-h-[82dvh] overflow-y-auto overflow-x-hidden rounded-[32px] px-5 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-3">
+            <div className="liquid-glass-sheet no-scrollbar relative max-h-[82dvh] overflow-y-auto overflow-x-hidden rounded-[20px] px-5 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-3">
               <div
                 aria-hidden="true"
                 className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-white/20 to-transparent"

@@ -1,3 +1,5 @@
+import { isHapticsEnabled, notifySuccess, tapHeavy, tapTick } from '../utils/haptics';
+
 export type HapticPattern = 'light' | 'confirm' | 'destructive';
 
 export const HAPTIC_PATTERNS: Record<HapticPattern, number | number[]> = {
@@ -7,6 +9,14 @@ export const HAPTIC_PATTERNS: Record<HapticPattern, number | number[]> = {
 };
 
 export function haptic(pattern: HapticPattern): boolean {
+  if (!isHapticsEnabled()) {
+    return false;
+  }
+
+  if (pattern === 'light') tapTick();
+  else if (pattern === 'confirm') notifySuccess();
+  else tapHeavy();
+
   if (typeof navigator === 'undefined' || typeof navigator.vibrate !== 'function') {
     return false;
   }
