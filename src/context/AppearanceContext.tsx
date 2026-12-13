@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from 'react';
 import { setHapticsEnabledState } from '../utils/haptics';
+import { isNativeCapacitor, syncNativeStatusBar } from '../utils/statusBar';
 import {
   buildAtmosphereBackground,
   getAtmosphereStage,
@@ -388,6 +389,11 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
     root.setAttribute('data-motion', prefs.motionMode);
     root.setAttribute('data-accent', prefs.accentId);
     root.setAttribute('data-surface', prefs.surfaceStyle);
+    if (isNativeCapacitor()) {
+      root.setAttribute('data-platform', 'native');
+    } else {
+      root.removeAttribute('data-platform');
+    }
     root.classList.toggle('dark', resolvedTheme === 'dark');
     root.classList.toggle('light', resolvedTheme === 'light');
 
@@ -412,6 +418,8 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
             : '#070709';
       themeMeta.setAttribute('content', metaColor);
     }
+
+    void syncNativeStatusBar(resolvedTheme);
   }, [
     resolvedTheme,
     prefs.motionMode,

@@ -33,7 +33,7 @@ export function WelcomeFlow({ onComplete }: WelcomeFlowProps) {
   };
 
   return (
-    <div className="relative z-10 mx-auto flex h-full w-full max-w-md flex-col justify-center overflow-hidden px-6">
+    <div className="relative z-10 mx-auto flex h-full w-full max-w-md flex-col justify-center overflow-hidden px-6 pt-[var(--safe-top)]">
       <div className="grid grid-cols-1 grid-rows-1 items-center">
         <AnimatePresence mode="wait" initial={false}>
           {step === 1 ? (

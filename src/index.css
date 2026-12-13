@@ -21,7 +21,12 @@
   --accent-soft: var(--accent-surface);
   --accent-contrast-text: var(--accent-contrast);
   --canvas-atmosphere: none;
+  --safe-top: env(safe-area-inset-top, 0px);
   color-scheme: dark;
+}
+
+[data-platform="native"] {
+  --safe-top: max(env(safe-area-inset-top, 0px), 28px);
 }
 
 [data-theme="light"] {

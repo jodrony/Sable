@@ -166,7 +166,7 @@ export function MonthTab({
 
   return (
     <section
-      className="flex w-full flex-col pt-8 pb-24"
+      className="flex w-full flex-col pt-[calc(var(--safe-top)+1.5rem)] pb-24"
       aria-label="Month"
     >
       <div className="flex items-center justify-between">

@@ -99,7 +99,7 @@ export function NetWorthTab({
 
   return (
     <section
-      className="flex min-h-full w-full flex-col pt-8 pb-24"
+      className="flex min-h-full w-full flex-col pt-[calc(var(--safe-top)+1.5rem)] pb-24"
       aria-label="Net Worth"
     >
       <div className="text-center">

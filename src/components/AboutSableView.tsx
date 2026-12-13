@@ -33,7 +33,7 @@ export function AboutSableView({ open, onClose }: AboutSableViewProps) {
       transition={TAB_SPRING}
       className="fixed inset-0 z-50 overflow-y-auto bg-[#070709] text-[#F4F4F5]"
     >
-      <div className="mx-auto flex min-h-full w-full max-w-md flex-col px-6 pb-[calc(2rem+env(safe-area-inset-bottom))] pt-5">
+      <div className="mx-auto flex min-h-full w-full max-w-md flex-col px-6 pb-[calc(2rem+env(safe-area-inset-bottom))] pt-[calc(var(--safe-top)+1.25rem)]">
         <div className="flex items-center justify-between">
           <motion.button
             type="button"

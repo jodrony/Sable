@@ -608,6 +608,8 @@ function AppShell() {
                         frequentChips={frequentChips}
                         pinnedItems={pinnedItems}
                         cloudSyncStatus={cloudSyncStatus}
+                        userName={cloudUser?.displayName}
+                        userEmail={cloudUser?.email}
                         splitPulseKey={splitPulseKey}
                         onQuickAdjust={() => setAdjustTarget('spendable')}
                         onQuickTapChip={handleQuickTapChip}
