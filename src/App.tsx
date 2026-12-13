@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { App as CapApp } from '@capacitor/app';
 import { AnimatePresence, motion } from 'motion/react';
 import { useLedger } from './hooks/useLedger';
 import { useCloudSync } from './hooks/useCloudSync';
@@ -267,7 +269,7 @@ function AppShell() {
   };
 
   useEffect(() => {
-    if (typeof window === 'undefined') return;
+    if (typeof window === 'undefined' || Capacitor.isNativePlatform()) return;
     const diff = targetHistoryDepth - historyDepthRef.current;
     if (diff > 0) {
       for (let i = 0; i < diff; i++) {
@@ -283,7 +285,7 @@ function AppShell() {
   }, [targetHistoryDepth]);
 
   useEffect(() => {
-    if (typeof window === 'undefined') return;
+    if (typeof window === 'undefined' || Capacitor.isNativePlatform()) return;
     const handlePopState = () => {
       if (ignorePopCountRef.current > 0) {
         ignorePopCountRef.current -= 1;
@@ -326,6 +328,52 @@ function AppShell() {
 
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  // Native Capacitor Android hardware Back button handling
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+
+    const listenerPromise = CapApp.addListener('backButton', () => {
+      const ctx = backContextRef.current;
+
+      if (ctx.editingEntry !== null) {
+        setEditingEntry(null);
+        return;
+      }
+      if (ctx.adjustTarget !== null) {
+        setAdjustTarget(null);
+        return;
+      }
+      if (ctx.goalSheetRequest !== null) {
+        setGoalSheetRequest(null);
+        return;
+      }
+      if (ctx.entrySheetOpen) {
+        setEntrySheetOpen(false);
+        setEntryInitialDraft(null);
+        return;
+      }
+      if (ctx.savedItemsOpen) {
+        setSavedItemsOpen(false);
+        return;
+      }
+      if (ctx.settingsOpen) {
+        setSettingsOpen(false);
+        return;
+      }
+      if (ctx.activeTab !== 'today') {
+        haptic('light');
+        setTabState(['today', getTabDirection(ctx.activeTab, 'today')]);
+        return;
+      }
+
+      void CapApp.exitApp();
+    });
+
+    return () => {
+      void listenerPromise.then((handle) => handle.remove());
+    };
   }, []);
 
   const handleTabChange = (nextTab: ActiveTab) => {

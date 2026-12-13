@@ -1,3 +1,4 @@
+import { Capacitor } from '@capacitor/core';
 import type { EntryType, ParsedNoteItem, PaymentSource } from '../types/ledger';
 import { isKnownDailyItem } from './itemIcon';
 
@@ -327,7 +328,9 @@ export async function parseNoteAsync(
   }
 
   try {
-    const response = await fetch('/api/parse-note', {
+    const isNative = typeof window !== 'undefined' && Capacitor.isNativePlatform();
+    const parseUrl = isNative ? 'https://sable-tan.vercel.app/api/parse-note' : '/api/parse-note';
+    const response = await fetch(parseUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ text: trimmed }),
