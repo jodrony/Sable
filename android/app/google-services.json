@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "890994648639",
+    "project_id": "sable-bb9ad",
+    "storage_bucket": "sable-bb9ad.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:890994648639:android:504079516ae89e294e3a8a",
+        "android_client_info": {
+          "package_name": "app.vercel.sable"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "890994648639-7oacvn28giso0ff8vnm107iorv4s8tuq.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCef6jstruvNYptnU9QGkfWzye3tCdRSEc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "890994648639-7oacvn28giso0ff8vnm107iorv4s8tuq.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

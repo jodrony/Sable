@@ -13,6 +13,5 @@ coverage/
 .env.local
 .env.*.local
 !.env.example
-android/app/google-services.json
 android/app/*.jks
 android/app/*.keystore
