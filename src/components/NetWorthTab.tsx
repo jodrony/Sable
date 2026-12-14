@@ -2,8 +2,8 @@ import { useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Check, ChevronDown, Pencil, Plus, Trash2 } from 'lucide-react';
 import { formatINR } from '../lib/format';
-import { haptic } from '../lib/haptics';
 import { TAB_SPRING, TAP_SPRING } from '../lib/motion';
+import { hapticSnap, hapticTick } from '../utils/haptics';
 import type {
   AccountKey,
   Balances,
@@ -109,7 +109,7 @@ export function NetWorthTab({
 
   const handleBreakdownChange = (next: BreakdownView) => {
     if (next === breakdownView) return;
-    haptic('light');
+    hapticSnap();
     setBreakdownState([next, next === 'items' ? 1 : -1]);
   };
 
@@ -410,7 +410,7 @@ export function NetWorthTab({
               whileTap={{ scale: 0.95 }}
               transition={TAP_SPRING}
               onClick={() => {
-                haptic('light');
+                hapticSnap();
                 onAddGoal();
               }}
               className="liquid-glass-subtle transform-gpu inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-[12px] font-medium text-[#F4F4F5]/90 transition-colors hover:border-white/[0.16] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
@@ -436,7 +436,7 @@ export function NetWorthTab({
                   whileTap={{ scale: 0.95 }}
                   transition={TAP_SPRING}
                   onClick={() => {
-                    haptic('light');
+                    hapticTick();
                     setPriorityFilter(opt.value);
                   }}
                   style={
@@ -529,7 +529,7 @@ export function NetWorthTab({
                         <button
                           type="button"
                           onClick={() => {
-                            haptic('light');
+                            hapticSnap();
                             onAdjustGoalSaved?.(goal);
                           }}
                           className="rounded-full border border-white/[0.08] bg-white/[0.04] px-3 py-1 text-[11.5px] font-medium text-[#F4F4F5]/85 transition-colors hover:bg-white/[0.09]"
@@ -540,7 +540,7 @@ export function NetWorthTab({
                         <button
                           type="button"
                           onClick={() => {
-                            haptic('light');
+                            hapticSnap();
                             onMarkGoalBought?.(goal);
                           }}
                           className="inline-flex items-center gap-1 rounded-full border border-white/[0.08] bg-white/[0.04] px-3 py-1 text-[11.5px] font-medium text-[#8E8E93] transition-colors hover:bg-white/[0.09] hover:text-[#F4F4F5]"
@@ -553,7 +553,7 @@ export function NetWorthTab({
                       <button
                         type="button"
                         onClick={() => {
-                          haptic('light');
+                          hapticSnap();
                           onEditGoal?.(goal);
                         }}
                         aria-label={`Edit ${goal.title}`}
@@ -581,7 +581,7 @@ export function NetWorthTab({
               <button
                 type="button"
                 onClick={() => {
-                  haptic('light');
+                  hapticTick();
                   setShowBoughtGoals((prev) => !prev);
                 }}
                 className="flex w-full items-center justify-between rounded-2xl px-2 py-1.5 text-[12.5px] font-medium text-[#8E8E93] transition-colors hover:text-[#F4F4F5]"
@@ -622,7 +622,6 @@ export function NetWorthTab({
                             <button
                               type="button"
                               onClick={() => {
-                                haptic('light');
                                 onDeleteGoal?.(goal.id);
                               }}
                               aria-label={`Delete ${goal.title}`}

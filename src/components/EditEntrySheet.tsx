@@ -2,13 +2,13 @@ import { useEffect, useMemo, useState, type FormEvent, type KeyboardEvent } from
 import { motion } from 'motion/react';
 import { Bookmark, Check } from 'lucide-react';
 import { formatINR } from '../lib/format';
-import { haptic } from '../lib/haptics';
 import { resolveItemIconKey, type ItemIconKey } from '../lib/itemIcon';
 import { TAP_SPRING } from '../lib/motion';
 import type { LedgerEntry, PaymentSource, PinnedItem } from '../types/ledger';
 import { GlassSegmented } from './glass/GlassSegmented';
 import { GlassSheet } from './glass/GlassSheet';
 import { IconPickerRow } from './IconPickerRow';
+import { hapticCaution, hapticCommit, hapticSnap, hapticSuccess, hapticTick } from '../utils/haptics';
 
 interface EditEntrySheetProps {
   entry: LedgerEntry | null;
@@ -76,8 +76,11 @@ export function EditEntrySheet({
   const canApplyDelta = Boolean(entry) && hasValidDelta && !isDeltaInvalidResult;
 
   const handleApplyDelta = () => {
-    if (!entry || !canApplyDelta) return;
-    haptic('confirm');
+    if (!entry || !canApplyDelta) {
+      hapticCaution();
+      return;
+    }
+    hapticSuccess();
     onSave(entry.id, {
       item: itemName.trim() || 'Expense',
       amount: computedDeltaResult,
@@ -97,8 +100,11 @@ export function EditEntrySheet({
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
-    if (!entry || !canSave) return;
-    haptic('confirm');
+    if (!entry || !canSave) {
+      hapticCaution();
+      return;
+    }
+    hapticSuccess();
     onSave(entry.id, {
       item: itemName.trim() || 'Expense',
       amount: numericAmount,
@@ -111,7 +117,7 @@ export function EditEntrySheet({
 
   const handleDelete = () => {
     if (!entry) return;
-    haptic('destructive');
+    hapticCaution();
     onDelete(entry.id);
     onClose();
   };
@@ -121,7 +127,7 @@ export function EditEntrySheet({
     const cleanName = itemName.trim() || entry.item;
     const effectiveAmount =
       Number.isFinite(numericAmount) && numericAmount > 0 ? numericAmount : entry.amount;
-    haptic('confirm');
+    hapticCommit();
     onPinItem({
       item: cleanName,
       amount: pinWithPrice ? effectiveAmount : null,
@@ -143,6 +149,11 @@ export function EditEntrySheet({
             min="0"
             value={amountText}
             onChange={(e) => setAmountText(e.target.value)}
+            onKeyDown={(e) => {
+              if ((e.key >= '0' && e.key <= '9') || e.key === '.' || e.key === 'Backspace') {
+                hapticTick();
+              }
+            }}
             aria-label="Edit amount"
             style={{ width: `${Math.min(Math.max((amountText || '0').length, 1) + 0.5, 9)}ch` }}
             className="bg-transparent text-left text-[42px] font-semibold leading-none tracking-[-0.03em] text-[#F4F4F5] tabular-nums focus:outline-none"
@@ -162,7 +173,7 @@ export function EditEntrySheet({
                 aria-label="Add delta"
                 aria-pressed={adjustOp === 'add'}
                 onClick={() => {
-                  haptic('light');
+                  hapticTick();
                   setAdjustOp('add');
                 }}
                 className={`h-8 w-8 rounded-[9px] text-[15px] font-semibold transition-colors ${
@@ -178,7 +189,7 @@ export function EditEntrySheet({
                 aria-label="Subtract delta"
                 aria-pressed={adjustOp === 'deduct'}
                 onClick={() => {
-                  haptic('light');
+                  hapticTick();
                   setAdjustOp('deduct');
                 }}
                 className={`h-8 w-8 rounded-[9px] text-[15px] font-semibold transition-colors ${
@@ -249,7 +260,7 @@ export function EditEntrySheet({
           ]}
           value={source}
           onChange={(next) => {
-            haptic('light');
+            hapticSnap();
             setSource(next);
           }}
           layoutId="editEntrySource"
@@ -315,7 +326,7 @@ export function EditEntrySheet({
             <button
               type="button"
               onClick={() => {
-                haptic('light');
+                hapticSnap();
                 setPinWithPrice((prev) => !prev);
                 setJustPinned(false);
               }}

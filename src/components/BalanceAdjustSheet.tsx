@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { motion } from 'motion/react';
 import { formatINR } from '../lib/format';
-import { haptic } from '../lib/haptics';
 import { TAP_SPRING } from '../lib/motion';
+import { hapticCaution, hapticSnap, hapticSuccess, hapticTick } from '../utils/haptics';
 import type {
   AccountKey,
   BalanceAdjustMode,
@@ -72,8 +72,12 @@ export function BalanceAdjustSheet({
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
-    if (!canApply) return;
-    haptic('confirm');
+    if (!canApply) {
+      hapticCaution();
+      inputRef.current?.focus();
+      return;
+    }
+    hapticSuccess();
     onApply(activeAccount, mode, numericAmount);
     onClose();
   };
@@ -94,7 +98,7 @@ export function BalanceAdjustSheet({
               ]}
               value={selectedSource}
               onChange={(next) => {
-                haptic('light');
+                hapticSnap();
                 setSelectedSource(next);
               }}
               layoutId="adjustAccountSwitch"
@@ -124,7 +128,7 @@ export function BalanceAdjustSheet({
           ]}
           value={mode}
           onChange={(next) => {
-            haptic('light');
+            hapticSnap();
             setMode(next);
           }}
           layoutId="adjustBalanceMode"
@@ -142,6 +146,11 @@ export function BalanceAdjustSheet({
             min="0"
             value={amountText}
             onChange={(e) => setAmountText(e.target.value)}
+            onKeyDown={(e) => {
+              if ((e.key >= '0' && e.key <= '9') || e.key === '.' || e.key === 'Backspace') {
+                hapticTick();
+              }
+            }}
             placeholder="0"
             aria-label="Balance amount"
             style={{ width: `${Math.min(Math.max((amountText || '0').length, 1) + 0.5, 10)}ch` }}
@@ -153,7 +162,7 @@ export function BalanceAdjustSheet({
           type="submit"
           whileTap={canApply ? { scale: 0.96 } : undefined}
           transition={TAP_SPRING}
-          disabled={!canApply}
+          aria-disabled={!canApply}
           className={`transform-gpu min-h-[50px] w-full rounded-full text-[15px] font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 ${
             canApply
               ? 'accent-btn'

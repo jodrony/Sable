@@ -7,10 +7,10 @@ import {
   formatLastBackupDate,
   parseAndValidateBackup,
 } from '../lib/backup';
-import { haptic } from '../lib/haptics';
 import { TAP_SPRING } from '../lib/motion';
 import type { LedgerState } from '../types/ledger';
 import { GlassSheet } from './glass/GlassSheet';
+import { hapticCaution, hapticSnap, hapticSuccess, hapticTick } from '../utils/haptics';
 
 interface SettingsSheetProps {
   open: boolean;
@@ -121,7 +121,7 @@ export function SettingsSheet({
     link.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 
-    haptic('confirm');
+    hapticSuccess();
     onBackupExported(payload.exportedAt);
     onNotify('Backup exported');
   };
@@ -138,7 +138,7 @@ export function SettingsSheet({
         onNotify(result.error, 'error');
         return;
       }
-      haptic('confirm');
+      hapticSuccess();
       onRestoreBackup(result.state);
       onClose();
       onNotify('Backup restored');
@@ -148,13 +148,16 @@ export function SettingsSheet({
   };
 
   const handleConfirmWipe = () => {
-    if (countdown > 0) return;
-    haptic('destructive');
+    if (countdown > 0) {
+      hapticCaution();
+      return;
+    }
+    hapticCaution();
     onWipeAllData();
   };
 
   const handleReloadApp = async () => {
-    haptic('light');
+    hapticTick();
     try {
       const registration = await navigator.serviceWorker?.getRegistration?.();
       await registration?.update();
@@ -266,7 +269,7 @@ export function SettingsSheet({
                     transition={TAP_SPRING}
                     disabled={cloudSyncBusy}
                     onClick={() => {
-                      haptic('light');
+                      hapticTick();
                       onSyncNow?.();
                     }}
                     className="transform-gpu inline-flex shrink-0 items-center gap-1.5 rounded-full border border-white/[0.1] bg-white/[0.06] px-3 py-1.5 text-[12px] font-medium text-[#F4F4F5]/90 transition-colors hover:bg-white/[0.12] disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
@@ -294,7 +297,7 @@ export function SettingsSheet({
                   transition={TAP_SPRING}
                   disabled={cloudSyncBusy}
                   onClick={() => {
-                    haptic('light');
+                    hapticCaution();
                     onDisconnectGoogleSync?.();
                   }}
                   className="transform-gpu flex min-h-[50px] w-full items-center justify-between rounded-2xl px-3.5 text-left text-[15px] font-medium text-[#F4F4F5]/85 transition-colors hover:bg-white/[0.04] disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
@@ -310,7 +313,7 @@ export function SettingsSheet({
                 transition={TAP_SPRING}
                 disabled={cloudSyncBusy}
                 onClick={() => {
-                  haptic('light');
+                  hapticSnap();
                   onConnectGoogleSync?.();
                 }}
                 className="transform-gpu flex min-h-[52px] w-full items-center justify-between rounded-2xl px-3.5 text-left text-[15px] font-medium text-[#F4F4F5]/92 transition-colors hover:bg-white/[0.04] disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
@@ -388,7 +391,7 @@ export function SettingsSheet({
                 whileTap={{ scale: 0.97 }}
                 transition={TAP_SPRING}
                 onClick={() => {
-                  haptic('light');
+                  hapticSnap();
                   onOpenAppearance();
                 }}
                 className="transform-gpu flex min-h-[58px] w-full items-center justify-between gap-3 rounded-2xl px-3.5 py-2 text-left transition-colors hover:bg-white/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
@@ -414,7 +417,7 @@ export function SettingsSheet({
                 whileTap={{ scale: 0.97 }}
                 transition={TAP_SPRING}
                 onClick={() => {
-                  haptic('light');
+                  hapticSnap();
                   onOpenAbout();
                 }}
                 className="transform-gpu flex min-h-[58px] w-full items-center justify-between gap-3 rounded-2xl px-3.5 py-2 text-left transition-colors hover:bg-white/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
@@ -453,7 +456,7 @@ export function SettingsSheet({
                   whileTap={{ scale: 0.97 }}
                   transition={TAP_SPRING}
                   onClick={() => {
-                    haptic('light');
+                    hapticCaution();
                     setWipeStep('confirm');
                   }}
                   className="transform-gpu flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full border border-red-400/20 bg-red-500/[0.07] px-5 text-[14px] font-medium text-red-300/90 transition-colors hover:bg-red-500/[0.12] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400/40"
@@ -489,7 +492,7 @@ export function SettingsSheet({
                     whileTap={{ scale: 0.96 }}
                     transition={TAP_SPRING}
                     onClick={() => {
-                      haptic('light');
+                      hapticSnap();
                       setWipeStep('idle');
                     }}
                     className="transform-gpu min-h-[44px] rounded-full border border-white/[0.1] bg-white/[0.06] text-[14px] font-medium text-[#F4F4F5]/85 transition-colors hover:bg-white/[0.1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"

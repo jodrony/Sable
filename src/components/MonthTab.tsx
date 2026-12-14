@@ -15,8 +15,8 @@ import {
   computeMonthStats,
   getEntriesForDate,
 } from '../lib/ledgerMath';
-import { haptic } from '../lib/haptics';
 import { TAP_SPRING } from '../lib/motion';
+import { hapticCaution, hapticSnap, hapticSuccess, hapticTick } from '../utils/haptics';
 import type { LedgerEntry } from '../types/ledger';
 import { AnimatedRupee } from './glass/AnimatedRupee';
 import { GlassSheet } from './glass/GlassSheet';
@@ -112,7 +112,7 @@ export function MonthTab({
   const selectedDayTotal = activeSheetDateKey ? dailySpendMap[activeSheetDateKey] ?? 0 : 0;
 
   const shiftMonth = (delta: number) => {
-    haptic('light');
+    hapticTick();
     const next = new Date(viewYear, viewMonth + delta, 1);
     setViewYear(next.getFullYear());
     setViewMonth(next.getMonth());
@@ -126,7 +126,7 @@ export function MonthTab({
   );
 
   const openBudgetEditor = () => {
-    haptic('light');
+    hapticSnap();
     setBudgetText(monthlyBudget ? String(monthlyBudget) : '');
     setEditingBudget(true);
   };
@@ -135,15 +135,18 @@ export function MonthTab({
     e.preventDefault();
     if (!onSetMonthlyBudget) return;
     const parsed = parseFloat(budgetText);
-    if (!Number.isFinite(parsed) || parsed <= 0) return;
-    haptic('confirm');
+    if (!Number.isFinite(parsed) || parsed <= 0) {
+      hapticCaution();
+      return;
+    }
+    hapticSuccess();
     onSetMonthlyBudget(Math.round(parsed * 100) / 100);
     setEditingBudget(false);
   };
 
   const handleClearBudget = () => {
     if (!onSetMonthlyBudget) return;
-    haptic('light');
+    hapticCaution();
     onSetMonthlyBudget(null);
     setEditingBudget(false);
   };
@@ -368,7 +371,7 @@ export function MonthTab({
                 whileTap={{ scale: 0.96 }}
                 transition={TAP_SPRING}
                 onClick={() => {
-                  haptic('light');
+                  hapticTick();
                   setSelectedDateKey(cell.dateKey);
                 }}
                 aria-label={`${formatDaySheetDate(cell.dateKey)}, ${formatINR(amount)}`}

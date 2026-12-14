@@ -6,8 +6,12 @@ import { AppearanceProvider, useAppearance, useMotionBehavior } from './context/
 import { useLedger } from './hooks/useLedger';
 import { useCloudSync } from './hooks/useCloudSync';
 import { formatINR } from './lib/format';
-import { haptic } from './lib/haptics';
-import { notifySuccess, tapHeavy, tapLight, tapTick } from './utils/haptics';
+import {
+  hapticCaution,
+  hapticCommit,
+  hapticSuccess,
+  hapticTick,
+} from './utils/haptics';
 import {
   getTabDirection,
   SHEET_SPRING,
@@ -349,7 +353,7 @@ function AppShell() {
         return;
       }
       if (ctx.activeTab !== 'today') {
-        haptic('light');
+        hapticTick();
         setTabState(['today', getTabDirection(ctx.activeTab, 'today')]);
       }
     };
@@ -399,7 +403,7 @@ function AppShell() {
         return;
       }
       if (ctx.activeTab !== 'today') {
-        haptic('light');
+        hapticTick();
         setTabState(['today', getTabDirection(ctx.activeTab, 'today')]);
         return;
       }
@@ -414,7 +418,7 @@ function AppShell() {
 
   const handleTabChange = (nextTab: ActiveTab) => {
     if (nextTab === activeTab) return;
-    haptic('light');
+    hapticTick();
     setTabState([nextTab, getTabDirection(activeTab, nextTab)]);
   };
 
@@ -426,7 +430,7 @@ function AppShell() {
   }, [activeTab]);
 
   const handleWelcomeComplete = (startingBalances: Balances) => {
-    haptic('confirm');
+    hapticSuccess();
     initializeStartingBalances(startingBalances);
     setOnboarded(true);
     setTabState(['today', 1]);
@@ -448,7 +452,7 @@ function AppShell() {
   const handleQuickTapChip = useCallback(
     (chip: FrequentChip) => {
       const snapshot = cloneSnapshot(ledgerState);
-      haptic('confirm');
+      hapticSuccess();
       addEntry({
         item: chip.item,
         amount: chip.amount,
@@ -466,7 +470,7 @@ function AppShell() {
   const handleRepeatEntry = useCallback(
     (entry: LedgerEntry) => {
       const snapshot = cloneSnapshot(ledgerState);
-      haptic('confirm');
+      hapticSuccess();
       repeatEntry(entry);
       triggerSplitPulse();
       showUndoToast(`Repeated ${formatINR(entry.amount)} ${entry.item}`, snapshot);
@@ -477,7 +481,7 @@ function AppShell() {
   const handleSwipeDeleteEntry = useCallback(
     (entry: LedgerEntry) => {
       const snapshot = cloneSnapshot(ledgerState);
-      haptic('destructive');
+      hapticCaution();
       deleteEntry(entry.id);
       triggerSplitPulse();
       showUndoToast(`Deleted ${entry.item}`, snapshot);
@@ -489,8 +493,7 @@ function AppShell() {
     if (!activeToast || activeToast.kind !== 'undo') return;
     const { snapshot } = activeToast;
     dismissToast();
-    tapLight();
-    haptic('confirm');
+    hapticCaution();
     restoreSnapshot(snapshot);
     triggerSplitPulse();
   }, [activeToast, dismissToast, restoreSnapshot, triggerSplitPulse]);
@@ -499,6 +502,7 @@ function AppShell() {
     (goalId: string) => {
       const snapshot = cloneSnapshot(ledgerState);
       const deletedTitle = buyingGoals.find((g) => g.id === goalId)?.title;
+      hapticCaution();
       deleteBuyingGoal(goalId);
       showUndoToast(deletedTitle ? `Removed ${deletedTitle}` : 'Goal removed', snapshot);
     },
@@ -512,8 +516,7 @@ function AppShell() {
 
       if (typeof pinned.amount === 'number' && pinned.amount > 0) {
         const snapshot = cloneSnapshot(ledgerState);
-        notifySuccess();
-        haptic('confirm');
+        hapticCommit();
         addEntry({
           item: pinned.item,
           amount: pinned.amount,
@@ -538,7 +541,7 @@ function AppShell() {
     (goalId: string, spendSource?: PaymentSource | null) => {
       const targetGoal = buyingGoals.find((g) => g.id === goalId);
       const snapshot = cloneSnapshot(ledgerState);
-      haptic('confirm');
+      hapticCommit();
       markGoalBought(goalId, spendSource);
       if (spendSource === 'cash' || spendSource === 'online') {
         triggerSplitPulse();
@@ -852,39 +855,6 @@ function AppShell() {
 
 function MotionShell() {
   const { prefs } = useAppearance();
-
-  // Global capture-phase tactile feedback on any interactive control
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const interactiveSelector =
-      'button, [role="button"], [role="switch"], [role="tab"], a, input[type="checkbox"], select';
-
-    const handlePointerDown = (event: PointerEvent) => {
-      const target = event.target as HTMLElement | null;
-      if (!target) return;
-      const interactive = target.closest(interactiveSelector) as HTMLElement | null;
-      if (!interactive) return;
-      if (
-        interactive.hasAttribute('disabled') ||
-        interactive.getAttribute('aria-disabled') === 'true' ||
-        interactive.hasAttribute('data-no-haptic')
-      ) {
-        return;
-      }
-      const override = interactive.getAttribute('data-haptic');
-      if (override === 'heavy') {
-        tapHeavy();
-        return;
-      }
-      if (override === 'success') {
-        return;
-      }
-      tapTick();
-    };
-
-    window.addEventListener('pointerdown', handlePointerDown, { capture: true, passive: true });
-    return () => window.removeEventListener('pointerdown', handlePointerDown, { capture: true });
-  }, []);
 
   const motionTransition =
     prefs.motionMode === 'off'

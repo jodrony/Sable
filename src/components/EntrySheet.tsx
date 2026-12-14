@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { formatINR } from '../lib/format';
-import { haptic } from '../lib/haptics';
 import { resolveItemIconKey, type ItemIconKey } from '../lib/itemIcon';
 import { computeProjectedBalance } from '../lib/ledgerMath';
 import { modeSlideVariants, TAB_SPRING, TAP_SPRING } from '../lib/motion';
 import { extractManualDraft, parseNote, parseNoteAsync } from '../lib/parseNote';
+import { hapticCaution, hapticSnap, hapticSuccess, hapticTick } from '../utils/haptics';
 import type { Balances, EntryType, ParsedNoteItem, PaymentSource } from '../types/ledger';
 import { GlassSegmented } from './glass/GlassSegmented';
 import { GlassSheet } from './glass/GlassSheet';
@@ -197,14 +197,18 @@ export function EntrySheet({
 
   const handleModeChange = (nextMode: EntryMode) => {
     if (nextMode === mode) return;
-    haptic('light');
+    hapticSnap();
     setModeState([nextMode, nextMode === 'auto' ? 1 : -1]);
   };
 
   const handleManualSubmit = (e: FormEvent) => {
     e.preventDefault();
-    if (!canSubmitManual) return;
-    haptic('confirm');
+    if (!canSubmitManual) {
+      hapticCaution();
+      amountInputRef.current?.focus();
+      return;
+    }
+    hapticSuccess();
     onAddManual({
       amount: numericAmount,
       type: entryType,
@@ -218,14 +222,18 @@ export function EntrySheet({
 
   const handleAutoSubmit = (e: FormEvent) => {
     e.preventDefault();
-    if (!canSubmitAuto) return;
-    haptic('confirm');
+    if (!canSubmitAuto) {
+      hapticCaution();
+      noteInputRef.current?.focus();
+      return;
+    }
+    hapticSuccess();
     onAddParsed(parsedItems);
     onClose();
   };
 
   const toggleParsedSource = (index: number, current: PaymentSource) => {
-    haptic('light');
+    hapticSnap();
     setSourceOverrides((prev) => ({
       ...prev,
       [index]: current === 'online' ? 'cash' : 'online',
@@ -277,6 +285,11 @@ export function EntrySheet({
                     min="0"
                     value={amountText}
                     onChange={(e) => setAmountText(e.target.value)}
+                    onKeyDown={(e) => {
+                      if ((e.key >= '0' && e.key <= '9') || e.key === '.' || e.key === 'Backspace') {
+                        hapticTick();
+                      }
+                    }}
                     placeholder="0"
                     aria-label="Amount in Rupees"
                     style={{ width: `${Math.min(Math.max((amountText || '0').length, 1) + 0.5, 9)}ch` }}
@@ -322,7 +335,7 @@ export function EntrySheet({
                   ]}
                   value={entryType}
                   onChange={(next) => {
-                    haptic('light');
+                    hapticSnap();
                     setEntryType(next);
                   }}
                   layoutId="manualEntryType"
@@ -336,7 +349,7 @@ export function EntrySheet({
                   ]}
                   value={source}
                   onChange={(next) => {
-                    haptic('light');
+                    hapticSnap();
                     setSource(next);
                   }}
                   layoutId="manualSource"
@@ -391,7 +404,7 @@ export function EntrySheet({
                 type="submit"
                 whileTap={canSubmitManual ? { scale: 0.96 } : undefined}
                 transition={TAP_SPRING}
-                disabled={!canSubmitManual}
+                aria-disabled={!canSubmitManual}
                 className={`transform-gpu mt-1 min-h-[50px] w-full rounded-full text-[15px] font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 ${
                   canSubmitManual
                     ? 'accent-btn'
@@ -514,7 +527,7 @@ export function EntrySheet({
                 type="submit"
                 whileTap={canSubmitAuto ? { scale: 0.96 } : undefined}
                 transition={TAP_SPRING}
-                disabled={!canSubmitAuto}
+                aria-disabled={!canSubmitAuto}
                 className={`transform-gpu min-h-[50px] w-full rounded-full text-[15px] font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 ${
                   canSubmitAuto
                     ? 'accent-btn'

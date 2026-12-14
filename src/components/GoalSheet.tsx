@@ -1,11 +1,11 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { motion } from 'motion/react';
 import { formatINR } from '../lib/format';
-import { haptic } from '../lib/haptics';
 import { TAP_SPRING } from '../lib/motion';
 import type { BuyingGoal, BuyingGoalPriority, PaymentSource } from '../types/ledger';
 import { GlassSegmented } from './glass/GlassSegmented';
 import { GlassSheet } from './glass/GlassSheet';
+import { hapticCaution, hapticCommit, hapticSnap, hapticSuccess, hapticTick } from '../utils/haptics';
 
 export type GoalSheetRequest =
   | { mode: 'create' }
@@ -88,8 +88,11 @@ export function GoalSheet({
 
   const handleFormSubmit = (e: FormEvent) => {
     e.preventDefault();
-    if (!request || !canSaveForm) return;
-    haptic('confirm');
+    if (!request || !canSaveForm) {
+      hapticCaution();
+      return;
+    }
+    hapticSuccess();
     if (request.mode === 'create') {
       onCreate({
         title: title.trim(),
@@ -123,8 +126,11 @@ export function GoalSheet({
 
   const handleAdjustSubmit = (e: FormEvent) => {
     e.preventDefault();
-    if (!request || request.mode !== 'adjust' || !hasValidDelta) return;
-    haptic('confirm');
+    if (!request || request.mode !== 'adjust' || !hasValidDelta) {
+      hapticCaution();
+      return;
+    }
+    hapticCommit();
     onAdjustSaved(request.goal.id, adjustOp === 'add' ? numericDelta : -numericDelta);
     onClose();
   };
@@ -207,7 +213,7 @@ export function GoalSheet({
               ]}
               value={priority}
               onChange={(next) => {
-                haptic('light');
+                hapticSnap();
                 setPriority(next);
               }}
               layoutId="goalPriorityToggle"
@@ -225,7 +231,7 @@ export function GoalSheet({
                 whileTap={{ scale: 0.96 }}
                 transition={TAP_SPRING}
                 onClick={() => {
-                  haptic('destructive');
+                  hapticCaution();
                   onDelete(request.goal.id);
                   onClose();
                 }}
@@ -270,7 +276,7 @@ export function GoalSheet({
                 aria-label="Add to saved"
                 aria-pressed={adjustOp === 'add'}
                 onClick={() => {
-                  haptic('light');
+                  hapticTick();
                   setAdjustOp('add');
                 }}
                 className={`h-8 w-8 rounded-[9px] text-[15px] font-semibold transition-colors ${
@@ -286,7 +292,7 @@ export function GoalSheet({
                 aria-label="Subtract from saved"
                 aria-pressed={adjustOp === 'deduct'}
                 onClick={() => {
-                  haptic('light');
+                  hapticTick();
                   setAdjustOp('deduct');
                 }}
                 className={`h-8 w-8 rounded-[9px] text-[15px] font-semibold transition-colors ${

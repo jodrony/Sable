@@ -1,8 +1,8 @@
-import { useEffect, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, animate, motion, useMotionValue, type PanInfo } from 'motion/react';
 import { SHEET_SPRING, shouldDismissSheetDrag } from '../../lib/motion';
-import { tapHeavy } from '../../utils/haptics';
+import { hapticSnap } from '../../utils/haptics';
 import { useRegisterOpenSheet } from './SheetDepthContext';
 
 interface GlassSheetProps {
@@ -14,26 +14,35 @@ interface GlassSheetProps {
 
 export function GlassSheet({ open, onClose, ariaLabel, children }: GlassSheetProps) {
   const dragY = useMotionValue(0);
+  const wasOpenRef = useRef(false);
   useRegisterOpenSheet(open);
 
   useEffect(() => {
-    if (!open) return;
-    dragY.set(0);
-    tapHeavy();
+    if (open && !wasOpenRef.current) {
+      dragY.set(0);
+      hapticSnap();
+    } else if (!open && wasOpenRef.current) {
+      hapticSnap();
+    }
+    wasOpenRef.current = open;
   }, [open, dragY]);
+
+  const handleClose = useCallback(() => {
+    onClose();
+  }, [onClose]);
 
   useEffect(() => {
     if (!open) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') handleClose();
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [open, onClose]);
+  }, [open, handleClose]);
 
   const handleDragEnd = (_event: MouseEvent | TouchEvent | PointerEvent, info: PanInfo) => {
     if (shouldDismissSheetDrag(info.offset.y, info.velocity.y)) {
-      onClose();
+      handleClose();
     } else {
       animate(dragY, 0, SHEET_SPRING);
     }
@@ -53,7 +62,7 @@ export function GlassSheet({ open, onClose, ariaLabel, children }: GlassSheetPro
           <motion.button
             type="button"
             aria-label={`Close ${ariaLabel}`}
-            onClick={onClose}
+            onClick={handleClose}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}

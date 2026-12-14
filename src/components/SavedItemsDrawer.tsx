@@ -2,8 +2,13 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Bookmark, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { formatINR } from '../lib/format';
-import { haptic } from '../lib/haptics';
 import { TAB_SPRING, TAP_SPRING } from '../lib/motion';
+import {
+  hapticCaution,
+  hapticCommit,
+  hapticSnap,
+  hapticTick,
+} from '../utils/haptics';
 import type { PaymentSource, PinnedEntryType, PinnedItem } from '../types/ledger';
 import { GlassSegmented } from './glass/GlassSegmented';
 import { GlassSheet } from './glass/GlassSheet';
@@ -79,7 +84,7 @@ export function SavedItemsDrawer({
   const canSave = cleanName.length > 0;
 
   const openCreateForm = () => {
-    haptic('light');
+    hapticSnap();
     if (formMode !== null) {
       setFormMode(null);
       return;
@@ -93,7 +98,7 @@ export function SavedItemsDrawer({
   };
 
   const openEditForm = (pinned: PinnedItem) => {
-    haptic('light');
+    hapticSnap();
     setItemName(pinned.item);
     setPriceText(
       typeof pinned.amount === 'number' && pinned.amount > 0 ? String(pinned.amount) : ''
@@ -106,8 +111,11 @@ export function SavedItemsDrawer({
 
   const handleSubmitForm = (e: FormEvent) => {
     e.preventDefault();
-    if (!canSave || !formMode) return;
-    haptic('confirm');
+    if (!canSave || !formMode) {
+      hapticCaution();
+      return;
+    }
+    hapticCommit();
     const payload: Omit<PinnedItem, 'id' | 'createdAt'> = {
       item: cleanName,
       amount: hasValidPrice ? Math.round(parsedPrice * 100) / 100 : null,
@@ -200,7 +208,7 @@ export function SavedItemsDrawer({
                     ]}
                     value={source}
                     onChange={(next) => {
-                      haptic('light');
+                      hapticSnap();
                       setSource(next);
                     }}
                     layoutId="pinnedSourceToggle"
@@ -219,7 +227,7 @@ export function SavedItemsDrawer({
                           key={preset}
                           type="button"
                           onClick={() => {
-                            haptic('light');
+                            hapticTick();
                             setCategoryText(active ? '' : preset);
                           }}
                           style={
@@ -262,7 +270,7 @@ export function SavedItemsDrawer({
                     ]}
                     value={type}
                     onChange={(next) => {
-                      haptic('light');
+                      hapticSnap();
                       setType(next);
                     }}
                     layoutId="pinnedTypeToggle"
@@ -308,7 +316,7 @@ export function SavedItemsDrawer({
                   whileTap={{ scale: 0.95 }}
                   transition={TAP_SPRING}
                   onClick={() => {
-                    haptic('light');
+                    hapticTick();
                     setActiveFilter(cat);
                   }}
                   style={
@@ -343,7 +351,6 @@ export function SavedItemsDrawer({
                   key={pinned.id}
                   role="button"
                   tabIndex={0}
-                  data-haptic={hasPrice ? 'success' : undefined}
                   whileTap={{ scale: 0.98 }}
                   transition={TAP_SPRING}
                   onClick={() => onSelectPinned(pinned)}
@@ -418,7 +425,7 @@ export function SavedItemsDrawer({
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        haptic('light');
+                        hapticCaution();
                         onDeletePinned(pinned.id);
                       }}
                       aria-label={`Delete saved item ${pinned.item}`}

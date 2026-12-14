@@ -2,8 +2,8 @@ import { useEffect } from 'react';
 import { motion } from 'motion/react';
 import { ChevronLeft, ExternalLink } from 'lucide-react';
 import pkg from '../../package.json';
-import { haptic } from '../lib/haptics';
 import { TAB_SPRING, TAP_SPRING } from '../lib/motion';
+import { hapticSnap } from '../utils/haptics';
 
 interface AboutSableViewProps {
   open: boolean;
@@ -40,7 +40,7 @@ export function AboutSableView({ open, onClose }: AboutSableViewProps) {
             whileTap={{ scale: 0.95 }}
             transition={TAP_SPRING}
             onClick={() => {
-              haptic('light');
+              hapticSnap();
               onClose();
             }}
             className="liquid-glass-subtle transform-gpu inline-flex items-center gap-1 rounded-full py-1.5 pl-2.5 pr-3.5 text-[13.5px] font-medium text-[#F4F4F5]/90 transition-colors hover:border-white/[0.16] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"

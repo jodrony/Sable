@@ -16,9 +16,8 @@ import {
   type SurfaceStyle,
   type ThemeMode,
 } from '../context/AppearanceContext';
-import { haptic } from '../lib/haptics';
 import { TAB_SPRING, TAP_SPRING } from '../lib/motion';
-import { tapHeavy } from '../utils/haptics';
+import { hapticCommit, hapticSnap } from '../utils/haptics';
 import { GlassSegmented } from './glass/GlassSegmented';
 import { GlassSheet } from './glass/GlassSheet';
 
@@ -114,12 +113,12 @@ export function AppearanceSheet({ open, onClose, onNotify }: AppearanceSheetProp
   const isHapticsDefault = prefs.hapticsEnabled === DEFAULT_APPEARANCE_PREFS.hapticsEnabled;
 
   const toggleSection = (section: AccordionSection) => {
-    tapHeavy();
+    hapticSnap();
     setOpenSection((prev) => (prev === section ? null : section));
   };
 
   const handleApplyDraft = () => {
-    tapHeavy();
+    hapticCommit();
     applyAppearanceDraft({
       themeMode: draftTheme,
       accentId: draftAccent,
@@ -130,6 +129,7 @@ export function AppearanceSheet({ open, onClose, onNotify }: AppearanceSheetProp
   };
 
   const handleDiscardDraft = () => {
+    hapticSnap();
     setDraftTheme(prefs.themeMode);
     setDraftAccent(prefs.accentId);
     setDraftSurface(prefs.surfaceStyle);
@@ -304,7 +304,6 @@ export function AppearanceSheet({ open, onClose, onNotify }: AppearanceSheetProp
                 </button>
                 <button
                   type="button"
-                  data-haptic="heavy"
                   onClick={handleApplyDraft}
                   style={{
                     backgroundColor: previewTokens.accent,
@@ -324,7 +323,6 @@ export function AppearanceSheet({ open, onClose, onNotify }: AppearanceSheetProp
         <div className="obsidian-surface overflow-hidden rounded-[20px] px-3.5 py-1">
           <button
             type="button"
-            data-haptic="heavy"
             aria-expanded={openSection === 'theme'}
             onClick={() => toggleSection('theme')}
             className="flex min-h-[50px] w-full items-center justify-between gap-3 rounded-2xl py-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
@@ -364,7 +362,7 @@ export function AppearanceSheet({ open, onClose, onNotify }: AppearanceSheetProp
                         type="button"
                         disabled={isThemeDefault && prefs.themeMode === DEFAULT_APPEARANCE_PREFS.themeMode}
                         onClick={() => {
-                          tapHeavy();
+                          hapticSnap();
                           setDraftTheme(DEFAULT_APPEARANCE_PREFS.themeMode);
                           resetSetting('themeMode');
                         }}
@@ -383,7 +381,10 @@ export function AppearanceSheet({ open, onClose, onNotify }: AppearanceSheetProp
                         { value: 'system', label: 'System' },
                       ]}
                       value={draftTheme}
-                      onChange={(next) => setDraftTheme(next)}
+                      onChange={(next) => {
+                        hapticSnap();
+                        setDraftTheme(next);
+                      }}
                       layoutId="appearanceThemeToggle"
                       ariaLabel="Theme mode"
                       size="sm"
@@ -401,7 +402,7 @@ export function AppearanceSheet({ open, onClose, onNotify }: AppearanceSheetProp
                           prefs.surfaceStyle === DEFAULT_APPEARANCE_PREFS.surfaceStyle
                         }
                         onClick={() => {
-                          tapHeavy();
+                          hapticSnap();
                           setDraftSurface(DEFAULT_APPEARANCE_PREFS.surfaceStyle);
                           resetSetting('surfaceStyle');
                         }}
@@ -420,7 +421,10 @@ export function AppearanceSheet({ open, onClose, onNotify }: AppearanceSheetProp
                         { value: 'gradient', label: 'Gradient' },
                       ]}
                       value={draftSurface}
-                      onChange={(next) => setDraftSurface(next)}
+                      onChange={(next) => {
+                        hapticSnap();
+                        setDraftSurface(next);
+                      }}
                       layoutId="appearanceSurfaceToggle"
                       ariaLabel="Surface style"
                       size="sm"
@@ -462,7 +466,7 @@ export function AppearanceSheet({ open, onClose, onNotify }: AppearanceSheetProp
                               prefs.gradientId === DEFAULT_APPEARANCE_PREFS.gradientId
                             }
                             onClick={() => {
-                              tapHeavy();
+                              hapticSnap();
                               setDraftGradient(DEFAULT_APPEARANCE_PREFS.gradientId);
                               resetSetting('gradientId');
                             }}
@@ -489,7 +493,10 @@ export function AppearanceSheet({ open, onClose, onNotify }: AppearanceSheetProp
                                 type="button"
                                 role="radio"
                                 aria-checked={selected}
-                                onClick={() => setDraftGradient(preset.id)}
+                                onClick={() => {
+                                  hapticSnap();
+                                  setDraftGradient(preset.id);
+                                }}
                                 style={
                                   selected
                                     ? {
@@ -541,7 +548,7 @@ export function AppearanceSheet({ open, onClose, onNotify }: AppearanceSheetProp
                             prefs.accentId === DEFAULT_APPEARANCE_PREFS.accentId
                           }
                           onClick={() => {
-                            tapHeavy();
+                            hapticSnap();
                             setDraftAccent(DEFAULT_APPEARANCE_PREFS.accentId);
                             resetSetting('accentId');
                           }}
@@ -567,7 +574,10 @@ export function AppearanceSheet({ open, onClose, onNotify }: AppearanceSheetProp
                               type="button"
                               role="radio"
                               aria-checked={selected}
-                              onClick={() => setDraftAccent(palette.id)}
+                              onClick={() => {
+                                hapticSnap();
+                                setDraftAccent(palette.id);
+                              }}
                               style={
                                 selected
                                   ? {
@@ -613,7 +623,6 @@ export function AppearanceSheet({ open, onClose, onNotify }: AppearanceSheetProp
         <div className="obsidian-surface overflow-hidden rounded-[20px] px-3.5 py-1">
           <button
             type="button"
-            data-haptic="heavy"
             aria-expanded={openSection === 'motion'}
             onClick={() => toggleSection('motion')}
             className="flex min-h-[50px] w-full items-center justify-between gap-3 rounded-2xl py-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
@@ -653,7 +662,7 @@ export function AppearanceSheet({ open, onClose, onNotify }: AppearanceSheetProp
                         type="button"
                         disabled={isMotionDefault}
                         onClick={() => {
-                          tapHeavy();
+                          hapticSnap();
                           resetSetting('motionMode');
                         }}
                         aria-label="Reset motion preference"
@@ -673,7 +682,10 @@ export function AppearanceSheet({ open, onClose, onNotify }: AppearanceSheetProp
                             type="button"
                             role="radio"
                             aria-checked={selected}
-                            onClick={() => setMotionMode(opt.value)}
+                            onClick={() => {
+                              hapticSnap();
+                              setMotionMode(opt.value);
+                            }}
                             className={`flex min-h-[44px] w-full items-center justify-between gap-2 rounded-2xl border px-3.5 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 ${
                               selected
                                 ? 'border-[var(--accent-border)] bg-[var(--accent-surface)]'
@@ -714,7 +726,7 @@ export function AppearanceSheet({ open, onClose, onNotify }: AppearanceSheetProp
                         type="button"
                         disabled={isHapticsDefault}
                         onClick={() => {
-                          tapHeavy();
+                          hapticSnap();
                           resetSetting('hapticsEnabled');
                         }}
                         aria-label="Reset haptics preference"
@@ -733,13 +745,12 @@ export function AppearanceSheet({ open, onClose, onNotify }: AppearanceSheetProp
                       <button
                         type="button"
                         role="switch"
-                        data-haptic="heavy"
                         aria-checked={prefs.hapticsEnabled}
                         aria-label="Toggle tactile haptics"
                         onClick={() => {
                           const next = !prefs.hapticsEnabled;
                           setHapticsEnabled(next);
-                          if (next) tapHeavy();
+                          if (next) hapticSnap();
                         }}
                         style={
                           prefs.hapticsEnabled
@@ -777,7 +788,6 @@ export function AppearanceSheet({ open, onClose, onNotify }: AppearanceSheetProp
         {/* Reset All Appearance */}
         <motion.button
           type="button"
-          data-haptic="heavy"
           whileTap={{ scale: 0.97 }}
           transition={TAP_SPRING}
           onClick={() => {
@@ -786,8 +796,7 @@ export function AppearanceSheet({ open, onClose, onNotify }: AppearanceSheetProp
             setDraftAccent(DEFAULT_APPEARANCE_PREFS.accentId);
             setDraftSurface(DEFAULT_APPEARANCE_PREFS.surfaceStyle);
             setDraftGradient(DEFAULT_APPEARANCE_PREFS.gradientId);
-            tapHeavy();
-            haptic('confirm');
+            hapticCommit();
             onNotify?.('Appearance reset to defaults');
           }}
           className="liquid-glass-subtle transform-gpu mt-1 flex min-h-[46px] w-full items-center justify-center gap-2 rounded-full px-5 text-[13.5px] font-medium text-[#F4F4F5]/88 transition-colors hover:border-white/[0.18] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"

@@ -2,10 +2,10 @@ import { useMemo } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Bookmark, Download, SlidersHorizontal } from 'lucide-react';
 import { formatINR, formatTodayHeading } from '../lib/format';
-import { haptic } from '../lib/haptics';
 import { computeSourceSplit, type FrequentChip } from '../lib/ledgerMath';
 import { TAP_SPRING } from '../lib/motion';
 import { usePWAInstall } from '../hooks/usePWAInstall';
+import { hapticSnap } from '../utils/haptics';
 import type { Balances, LedgerEntry, PinnedItem, SpendBySource } from '../types/ledger';
 import { AnimatedRupee } from './glass/AnimatedRupee';
 import { EntryRow } from './EntryRow';
@@ -268,7 +268,7 @@ export function TodayTab({
               whileTap={{ scale: 0.94 }}
               transition={TAP_SPRING}
               onClick={() => {
-                haptic('light');
+                hapticSnap();
                 onOpenSavedItems();
               }}
               aria-label={
