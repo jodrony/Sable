@@ -308,6 +308,7 @@ interface AppearanceContextValue {
     surfaceStyle: SurfaceStyle;
     gradientId: GradientId;
   }) => void;
+  restoreAppearancePreferences: (nextPrefs: AppearancePreferences) => void;
   resetSetting: <K extends keyof AppearancePreferences>(key: K) => void;
   resetAllAppearance: () => void;
 }
@@ -511,6 +512,35 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
     setPrefs(cleanDefaults);
   }, []);
 
+  const restoreAppearancePreferences = useCallback(
+    (nextPrefs: AppearancePreferences) => {
+      const sanitized: AppearancePreferences = {
+        themeMode:
+          nextPrefs.themeMode === 'dark' ||
+          nextPrefs.themeMode === 'light' ||
+          nextPrefs.themeMode === 'system'
+            ? nextPrefs.themeMode
+            : DEFAULT_APPEARANCE_PREFS.themeMode,
+        motionMode:
+          nextPrefs.motionMode === 'fluid' ||
+          nextPrefs.motionMode === 'reduced' ||
+          nextPrefs.motionMode === 'off'
+            ? nextPrefs.motionMode
+            : DEFAULT_APPEARANCE_PREFS.motionMode,
+        hapticsEnabled:
+          typeof nextPrefs.hapticsEnabled === 'boolean'
+            ? nextPrefs.hapticsEnabled
+            : DEFAULT_APPEARANCE_PREFS.hapticsEnabled,
+        accentId: resolveAccentId(nextPrefs.accentId),
+        surfaceStyle: resolveSurfaceStyle(nextPrefs.surfaceStyle),
+        gradientId: resolveGradientId(nextPrefs.gradientId),
+      };
+      persistPreferences(sanitized);
+      setPrefs(sanitized);
+    },
+    []
+  );
+
   const value = useMemo<AppearanceContextValue>(
     () => ({
       prefs,
@@ -527,6 +557,7 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
       setGradientId,
       applyThemeAndAccent,
       applyAppearanceDraft,
+      restoreAppearancePreferences,
       resetSetting,
       resetAllAppearance,
     }),
@@ -545,6 +576,7 @@ export function AppearanceProvider({ children }: { children: ReactNode }) {
       setGradientId,
       applyThemeAndAccent,
       applyAppearanceDraft,
+      restoreAppearancePreferences,
       resetSetting,
       resetAllAppearance,
     ]

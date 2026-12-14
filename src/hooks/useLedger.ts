@@ -16,10 +16,14 @@ import type {
 } from '../types/ledger';
 import { toDateKey } from '../lib/format';
 import {
+  addDaysToDateKey,
   clampDueDay,
+  clampIntervalDays,
   deductSingleRecurringInState,
+  isValidDateKey,
 } from '../lib/recurring';
 import {
+  addIouInState,
   adjustBalanceInState,
   applyEntriesToState,
   computeDaySpendBySource,
@@ -29,11 +33,15 @@ import {
   computeSpendable,
   computeTopItems,
   deleteEntryFromState,
+  deleteIouInState,
   getEntriesForDate,
   restoreEntryInState,
+  settleIouInState,
+  transferBetweenSourcesInState,
   updateEntryInState,
   type FrequentChip,
   type NewEntryInput,
+  type NewIouInput,
   type UpdateEntryPatch,
 } from '../lib/ledgerMath';
 import { computeCategoryBreakdown } from '../lib/categories';
@@ -104,12 +112,14 @@ export function useLedger(persistEnabled: boolean) {
       : null;
   const buyingGoals = state.buyingGoals ?? [];
   const recurringItems = state.recurringItems ?? [];
+  const ious = state.ious ?? [];
 
   const preserveExtras = (prev: LedgerState) => ({
     pinnedItems: prev.pinnedItems ?? [],
     monthlyBudget: prev.monthlyBudget ?? null,
     buyingGoals: prev.buyingGoals ?? [],
     recurringItems: prev.recurringItems ?? [],
+    ious: prev.ious ?? [],
   });
 
   const addEntry = useCallback(
@@ -455,11 +465,22 @@ export function useLedger(persistEnabled: boolean) {
       source: PaymentSource;
       cadence: RecurringCadence;
       dueDay: number;
+      intervalDays?: number;
+      nextDueDate?: string;
       mode: RecurringMode;
     }) => {
       const cleanTitle = input.title.trim();
       const amount = Math.round(input.amount * 100) / 100;
       if (!cleanTitle || !Number.isFinite(amount) || amount <= 0) return;
+      const cleanInterval =
+        input.cadence === 'interval' ? clampIntervalDays(input.intervalDays) : null;
+      const cleanNextDue =
+        input.cadence === 'interval'
+          ? isValidDateKey(input.nextDueDate)
+            ? input.nextDueDate
+            : addDaysToDateKey(todayKey, cleanInterval ?? 28)
+          : null;
+
       const newItem: RecurringItem = {
         id: makeEntryId(),
         title: cleanTitle,
@@ -467,6 +488,9 @@ export function useLedger(persistEnabled: boolean) {
         source: input.source,
         cadence: input.cadence,
         dueDay: clampDueDay(input.cadence, input.dueDay),
+        ...(input.cadence === 'interval'
+          ? { intervalDays: cleanInterval, nextDueDate: cleanNextDue }
+          : {}),
         mode: input.mode,
         paused: false,
         lastDeductedCycle: null,
@@ -478,7 +502,7 @@ export function useLedger(persistEnabled: boolean) {
         recurringItems: [newItem, ...(prev.recurringItems ?? [])],
       }));
     },
-    [touchUpdatedAt]
+    [todayKey, touchUpdatedAt]
   );
 
   const updateRecurringItem = useCallback(
@@ -490,6 +514,8 @@ export function useLedger(persistEnabled: boolean) {
         source: PaymentSource;
         cadence: RecurringCadence;
         dueDay: number;
+        intervalDays?: number;
+        nextDueDate?: string;
         mode: RecurringMode;
       }
     ) => {
@@ -502,7 +528,16 @@ export function useLedger(persistEnabled: boolean) {
         recurringItems: (prev.recurringItems ?? []).map((item) => {
           if (item.id !== recurringId) return item;
           const cadenceChanged = item.cadence !== patch.cadence;
-          return {
+          const cleanInterval =
+            patch.cadence === 'interval' ? clampIntervalDays(patch.intervalDays) : null;
+          const cleanNextDue =
+            patch.cadence === 'interval'
+              ? isValidDateKey(patch.nextDueDate)
+                ? patch.nextDueDate
+                : addDaysToDateKey(todayKey, cleanInterval ?? 28)
+              : null;
+
+          const updated: RecurringItem = {
             ...item,
             title: cleanTitle,
             amount,
@@ -512,10 +547,18 @@ export function useLedger(persistEnabled: boolean) {
             mode: patch.mode,
             lastDeductedCycle: cadenceChanged ? null : item.lastDeductedCycle ?? null,
           };
+          if (patch.cadence === 'interval') {
+            updated.intervalDays = cleanInterval;
+            updated.nextDueDate = cleanNextDue;
+          } else {
+            delete updated.intervalDays;
+            delete updated.nextDueDate;
+          }
+          return updated;
         }),
       }));
     },
-    [touchUpdatedAt]
+    [todayKey, touchUpdatedAt]
   );
 
   const togglePauseRecurringItem = useCallback(
@@ -558,6 +601,38 @@ export function useLedger(persistEnabled: boolean) {
     [touchUpdatedAt]
   );
 
+  const transferBetweenSources = useCallback(
+    (from: PaymentSource, to: PaymentSource, amount: number) => {
+      touchUpdatedAt();
+      setState((prev) => transferBetweenSourcesInState(prev, from, to, amount));
+    },
+    [touchUpdatedAt]
+  );
+
+  const addIou = useCallback(
+    (input: NewIouInput) => {
+      touchUpdatedAt();
+      setState((prev) => addIouInState(prev, input, makeEntryId));
+    },
+    [touchUpdatedAt]
+  );
+
+  const settleIou = useCallback(
+    (iouId: string, settleSource: PaymentSource) => {
+      touchUpdatedAt();
+      setState((prev) => settleIouInState(prev, iouId, settleSource).nextState);
+    },
+    [touchUpdatedAt]
+  );
+
+  const deleteIou = useCallback(
+    (iouId: string) => {
+      touchUpdatedAt();
+      setState((prev) => deleteIouInState(prev, iouId));
+    },
+    [touchUpdatedAt]
+  );
+
   const initializeStartingBalances = useCallback(
     (balances: Balances) => {
       const cleanState: LedgerState = {
@@ -571,6 +646,7 @@ export function useLedger(persistEnabled: boolean) {
         monthlyBudget: null,
         buyingGoals: [],
         recurringItems: [],
+        ious: [],
       };
       saveLedger(cleanState);
       touchUpdatedAt();
@@ -587,6 +663,7 @@ export function useLedger(persistEnabled: boolean) {
         monthlyBudget: nextState.monthlyBudget ?? null,
         buyingGoals: nextState.buyingGoals ?? [],
         recurringItems: nextState.recurringItems ?? [],
+        ious: nextState.ious ?? [],
       };
       saveLedger(normalized);
       touchUpdatedAt();
@@ -603,6 +680,7 @@ export function useLedger(persistEnabled: boolean) {
         monthlyBudget: nextState.monthlyBudget ?? null,
         buyingGoals: nextState.buyingGoals ?? [],
         recurringItems: nextState.recurringItems ?? [],
+        ious: nextState.ious ?? [],
       };
       saveLedger(normalized);
       touchUpdatedAt(remoteUpdatedAt);
@@ -620,6 +698,7 @@ export function useLedger(persistEnabled: boolean) {
         monthlyBudget: snapshot.monthlyBudget ?? null,
         buyingGoals: (snapshot.buyingGoals ?? []).map((g) => ({ ...g })),
         recurringItems: (snapshot.recurringItems ?? []).map((r) => ({ ...r })),
+        ious: (snapshot.ious ?? []).map((i) => ({ ...i })),
       };
       saveLedger(cleanSnapshot);
       touchUpdatedAt();
@@ -656,6 +735,7 @@ export function useLedger(persistEnabled: boolean) {
     monthlyBudget,
     buyingGoals,
     recurringItems,
+    ious,
     categoryBreakdown,
     addEntry,
     repeatEntry,
@@ -679,6 +759,10 @@ export function useLedger(persistEnabled: boolean) {
     deleteRecurringItem,
     deductRecurringItem,
     commitAutoRecurringState,
+    transferBetweenSources,
+    addIou,
+    settleIou,
+    deleteIou,
     initializeStartingBalances,
     replaceLedger,
     replaceLedgerFromRemote,

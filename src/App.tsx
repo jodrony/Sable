@@ -2,9 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
-import { AppearanceProvider, useAppearance, useMotionBehavior } from './context/AppearanceContext';
+import { AppearanceProvider, useAppearance, useMotionBehavior, type AppearancePreferences } from './context/AppearanceContext';
 import { useLedger } from './hooks/useLedger';
 import { useCloudSync } from './hooks/useCloudSync';
+import { type BackupAppearancePrefs } from './lib/backup';
 import { formatINR } from './lib/format';
 import {
   applyDueAutoRecurringToState,
@@ -36,12 +37,14 @@ import type {
   ActiveTab,
   Balances,
   EntryType,
+  IouItem,
   LedgerEntry,
   LedgerState,
   PaymentSource,
   PinnedItem,
   RecurringItem,
 } from './types/ledger';
+import type { NewIouInput } from './lib/ledgerMath';
 import { AmbientGlow } from './components/AmbientGlow';
 import { BottomDock } from './components/BottomDock';
 import { TodayTab } from './components/TodayTab';
@@ -50,11 +53,14 @@ import { NetWorthTab } from './components/NetWorthTab';
 import { EntrySheet } from './components/EntrySheet';
 import { EditEntrySheet } from './components/EditEntrySheet';
 import { BalanceAdjustSheet } from './components/BalanceAdjustSheet';
-import { SettingsSheet } from './components/SettingsSheet';
+import { SettingsSheet, type ResetScope } from './components/SettingsSheet';
 import { AppearanceSheet } from './components/AppearanceSheet';
 import { AboutSableView } from './components/AboutSableView';
 import { SavedItemsDrawer } from './components/SavedItemsDrawer';
+import { AdditionalFeaturesSheet } from './components/AdditionalFeaturesSheet';
 import { RecurringSheet } from './components/RecurringSheet';
+import { MoveMoneySheet } from './components/MoveMoneySheet';
+import { IouSheet } from './components/IouSheet';
 import { GoalSheet, type GoalSheetRequest } from './components/GoalSheet';
 import { WelcomeFlow } from './components/WelcomeFlow';
 import { SheetDepthProvider, useSheetDepth } from './components/glass/SheetDepthContext';
@@ -67,6 +73,7 @@ type ActiveToast =
       message: string;
       snapshot: LedgerState;
       undoneCycles?: string[];
+      appearanceSnapshot?: AppearancePreferences;
     };
 
 function makeAutoEntryId(): string {
@@ -84,6 +91,7 @@ function cloneSnapshot(state: LedgerState): LedgerState {
     monthlyBudget: state.monthlyBudget ?? null,
     buyingGoals: (state.buyingGoals ?? []).map((g) => ({ ...g })),
     recurringItems: (state.recurringItems ?? []).map((r) => ({ ...r })),
+    ious: (state.ious ?? []).map((i) => ({ ...i })),
   };
 }
 
@@ -114,6 +122,7 @@ function AppShell() {
     monthlyBudget,
     buyingGoals,
     recurringItems,
+    ious,
     categoryBreakdown,
     addEntry,
     repeatEntry,
@@ -136,6 +145,10 @@ function AppShell() {
     deleteRecurringItem,
     deductRecurringItem,
     commitAutoRecurringState,
+    transferBetweenSources,
+    addIou,
+    settleIou,
+    deleteIou,
     initializeStartingBalances,
     replaceLedger,
     replaceLedgerFromRemote,
@@ -143,6 +156,7 @@ function AppShell() {
     clearAllData,
   } = useLedger(onboarded);
 
+  const { prefs: appearancePrefs, restoreAppearancePreferences } = useAppearance();
   const { isOff, isReduced } = useMotionBehavior();
   const { hasOpenSheet } = useSheetDepth();
   const scrollContainerRef = useRef<HTMLElement>(null);
@@ -155,7 +169,10 @@ function AppShell() {
     type: EntryType;
   } | null>(null);
   const [savedItemsOpen, setSavedItemsOpen] = useState(false);
+  const [additionalFeaturesOpen, setAdditionalFeaturesOpen] = useState(false);
   const [recurringOpen, setRecurringOpen] = useState(false);
+  const [moveMoneyOpen, setMoveMoneyOpen] = useState(false);
+  const [iouSheetOpen, setIouSheetOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [appearanceOpen, setAppearanceOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
@@ -196,7 +213,12 @@ function AppShell() {
   }, []);
 
   const showUndoToast = useCallback(
-    (message: string, snapshot: LedgerState, undoneCycles?: string[]) => {
+    (
+      message: string,
+      snapshot: LedgerState,
+      undoneCycles?: string[],
+      appearanceSnapshot?: AppearancePreferences
+    ) => {
       if (toastTimerRef.current !== null) {
         window.clearTimeout(toastTimerRef.current);
       }
@@ -206,6 +228,7 @@ function AppShell() {
         message,
         snapshot,
         undoneCycles,
+        appearanceSnapshot,
       });
       toastTimerRef.current = window.setTimeout(() => {
         setActiveToast(null);
@@ -346,7 +369,10 @@ function AppShell() {
   const anySheetOpen =
     entrySheetOpen ||
     savedItemsOpen ||
+    additionalFeaturesOpen ||
     recurringOpen ||
+    moveMoneyOpen ||
+    iouSheetOpen ||
     settingsOpen ||
     appearanceOpen ||
     aboutOpen ||
@@ -364,7 +390,10 @@ function AppShell() {
     activeTab,
     entrySheetOpen,
     savedItemsOpen,
+    additionalFeaturesOpen,
     recurringOpen,
+    moveMoneyOpen,
+    iouSheetOpen,
     settingsOpen,
     appearanceOpen,
     aboutOpen,
@@ -376,7 +405,10 @@ function AppShell() {
     activeTab,
     entrySheetOpen,
     savedItemsOpen,
+    additionalFeaturesOpen,
     recurringOpen,
+    moveMoneyOpen,
+    iouSheetOpen,
     settingsOpen,
     appearanceOpen,
     aboutOpen,
@@ -445,6 +477,18 @@ function AppShell() {
         setRecurringOpen(false);
         return;
       }
+      if (ctx.moveMoneyOpen) {
+        setMoveMoneyOpen(false);
+        return;
+      }
+      if (ctx.iouSheetOpen) {
+        setIouSheetOpen(false);
+        return;
+      }
+      if (ctx.additionalFeaturesOpen) {
+        setAdditionalFeaturesOpen(false);
+        return;
+      }
       if (ctx.settingsOpen) {
         setSettingsOpen(false);
         return;
@@ -499,6 +543,18 @@ function AppShell() {
         setRecurringOpen(false);
         return;
       }
+      if (ctx.moveMoneyOpen) {
+        setMoveMoneyOpen(false);
+        return;
+      }
+      if (ctx.iouSheetOpen) {
+        setIouSheetOpen(false);
+        return;
+      }
+      if (ctx.additionalFeaturesOpen) {
+        setAdditionalFeaturesOpen(false);
+        return;
+      }
       if (ctx.settingsOpen) {
         setSettingsOpen(false);
         return;
@@ -543,12 +599,37 @@ function AppShell() {
     setLastBackupDateState(exportedIso);
   };
 
-  const handleRestoreBackup = (nextState: LedgerState) => {
-    replaceLedger(nextState);
-    setOnboarded(true);
-    setOnboardedState(true);
-    triggerSplitPulse();
-  };
+  const handleRestoreBackup = useCallback(
+    (
+      nextState: LedgerState,
+      restoredAppearance?: BackupAppearancePrefs
+    ) => {
+      const snapshot = cloneSnapshot(ledgerState);
+      const prevAppearance = restoredAppearance ? { ...appearancePrefs } : undefined;
+
+      replaceLedger(nextState);
+      if (restoredAppearance) {
+        restoreAppearancePreferences(restoredAppearance);
+      }
+      setOnboarded(true);
+      setOnboardedState(true);
+      triggerSplitPulse();
+      showUndoToast(
+        'Backup restored',
+        snapshot,
+        undefined,
+        prevAppearance
+      );
+    },
+    [
+      ledgerState,
+      appearancePrefs,
+      replaceLedger,
+      restoreAppearancePreferences,
+      triggerSplitPulse,
+      showUndoToast,
+    ]
+  );
 
   const handleQuickTapChip = useCallback(
     (chip: FrequentChip) => {
@@ -592,7 +673,7 @@ function AppShell() {
 
   const handleUndo = useCallback(() => {
     if (!activeToast || activeToast.kind !== 'undo') return;
-    const { snapshot, undoneCycles } = activeToast;
+    const { snapshot, undoneCycles, appearanceSnapshot } = activeToast;
     if (undoneCycles) {
       for (const key of undoneCycles) {
         undoneAutoCyclesRef.current.add(key);
@@ -601,8 +682,17 @@ function AppShell() {
     dismissToast();
     hapticCaution();
     restoreSnapshot(snapshot);
+    if (appearanceSnapshot) {
+      restoreAppearancePreferences(appearanceSnapshot);
+    }
     triggerSplitPulse();
-  }, [activeToast, dismissToast, restoreSnapshot, triggerSplitPulse]);
+  }, [
+    activeToast,
+    dismissToast,
+    restoreSnapshot,
+    restoreAppearancePreferences,
+    triggerSplitPulse,
+  ]);
 
   const handleDeductRecurring = useCallback(
     (item: RecurringItem) => {
@@ -624,12 +714,81 @@ function AppShell() {
     [ledgerState, recurringItems, deleteRecurringItem, showUndoToast]
   );
 
+  const recurringActiveCount = useMemo(
+    () => recurringItems.filter((item) => !item.paused).length,
+    [recurringItems]
+  );
+
   const recurringDueCount = useMemo(() => {
     const now = new Date();
     return recurringItems.filter(
       (item) => item.mode === 'manual' && isRecurringItemDue(item, now)
     ).length;
   }, [recurringItems]);
+
+  const { openIouCount, openIouTotal } = useMemo(() => {
+    let count = 0;
+    let total = 0;
+    for (const item of ious) {
+      if (!item.settled) {
+        count += 1;
+        total += item.amount;
+      }
+    }
+    return {
+      openIouCount: count,
+      openIouTotal: Math.round(total * 100) / 100,
+    };
+  }, [ious]);
+
+  const handleMoveMoney = useCallback(
+    (from: PaymentSource, to: PaymentSource, amount: number, note?: string) => {
+      const snapshot = cloneSnapshot(ledgerState);
+      transferBetweenSources(from, to, amount);
+      triggerSplitPulse();
+      const destLabel = to === 'cash' ? 'Cash' : 'Online';
+      const msg = note
+        ? `Moved ${formatINR(amount)} to ${destLabel} · ${note}`
+        : `Moved ${formatINR(amount)} to ${destLabel}`;
+      showUndoToast(msg, snapshot);
+    },
+    [ledgerState, transferBetweenSources, triggerSplitPulse, showUndoToast]
+  );
+
+  const handleAddIou = useCallback(
+    (input: NewIouInput) => {
+      const snapshot = cloneSnapshot(ledgerState);
+      addIou(input);
+      if (input.updateBalanceNow) {
+        triggerSplitPulse();
+      }
+      const verb = input.direction === 'lent' ? 'Lent' : 'Borrowed';
+      showUndoToast(
+        `${verb} ${formatINR(input.amount)} · ${input.person}`,
+        snapshot
+      );
+    },
+    [ledgerState, addIou, triggerSplitPulse, showUndoToast]
+  );
+
+  const handleSettleIou = useCallback(
+    (iou: IouItem, settleSource: PaymentSource) => {
+      const snapshot = cloneSnapshot(ledgerState);
+      settleIou(iou.id, settleSource);
+      triggerSplitPulse();
+      showUndoToast(`Settled ${formatINR(iou.amount)} · ${iou.person}`, snapshot);
+    },
+    [ledgerState, settleIou, triggerSplitPulse, showUndoToast]
+  );
+
+  const handleDeleteIou = useCallback(
+    (iou: IouItem) => {
+      const snapshot = cloneSnapshot(ledgerState);
+      deleteIou(iou.id);
+      showUndoToast(`Removed IOU · ${iou.person}`, snapshot);
+    },
+    [ledgerState, deleteIou, showUndoToast]
+  );
 
   const handleDeleteBuyingGoal = useCallback(
     (goalId: string) => {
@@ -690,19 +849,26 @@ function AppShell() {
     [buyingGoals, ledgerState, markGoalBought, triggerSplitPulse, showUndoToast]
   );
 
-  const handleWipeAllData = () => {
+  const handleWipeAllData = (scope: ResetScope) => {
     setSettingsOpen(false);
     setAppearanceOpen(false);
     setAboutOpen(false);
     setSavedItemsOpen(false);
+    setAdditionalFeaturesOpen(false);
     setRecurringOpen(false);
+    setMoveMoneyOpen(false);
+    setIouSheetOpen(false);
     setGoalSheetRequest(null);
     setEntrySheetOpen(false);
     setEntryInitialDraft(null);
     setEditingEntry(null);
     setAdjustTarget(null);
     dismissToast();
-    void wipeCloudLedger();
+    if (scope === 'local-and-cloud') {
+      void wipeCloudLedger();
+    } else if (cloudUser) {
+      void disconnectGoogleSync(true);
+    }
     clearAllData();
     setLastBackupDateState(null);
     setTabState(['today', 1]);
@@ -764,6 +930,8 @@ function AppShell() {
                         entries={todayEntries}
                         frequentChips={frequentChips}
                         pinnedItems={pinnedItems}
+                        recurringActiveCount={recurringActiveCount}
+                        recurringDueCount={recurringDueCount}
                         cloudSyncStatus={cloudSyncStatus}
                         userName={cloudUser?.displayName}
                         userEmail={cloudUser?.email}
@@ -774,6 +942,7 @@ function AppShell() {
                         onRepeatEntry={handleRepeatEntry}
                         onSwipeDeleteEntry={handleSwipeDeleteEntry}
                         onOpenSavedItems={() => setSavedItemsOpen(true)}
+                        onOpenAdditionalFeatures={() => setAdditionalFeaturesOpen(true)}
                         onOpenSettings={() => setSettingsOpen(true)}
                       />
                     )}
@@ -882,6 +1051,43 @@ function AppShell() {
             onDeletePinned={deletePinnedItem}
           />
 
+          <AdditionalFeaturesSheet
+            open={additionalFeaturesOpen}
+            recurringActiveCount={recurringActiveCount}
+            recurringDueCount={recurringDueCount}
+            openIouCount={openIouCount}
+            openIouTotal={openIouTotal}
+            onClose={() => setAdditionalFeaturesOpen(false)}
+            onOpenRecurring={() => {
+              setAdditionalFeaturesOpen(false);
+              setRecurringOpen(true);
+            }}
+            onOpenMoveMoney={() => {
+              setAdditionalFeaturesOpen(false);
+              setMoveMoneyOpen(true);
+            }}
+            onOpenIous={() => {
+              setAdditionalFeaturesOpen(false);
+              setIouSheetOpen(true);
+            }}
+          />
+
+          <MoveMoneySheet
+            open={moveMoneyOpen}
+            balances={balances}
+            onClose={() => setMoveMoneyOpen(false)}
+            onTransfer={handleMoveMoney}
+          />
+
+          <IouSheet
+            open={iouSheetOpen}
+            ious={ious}
+            onClose={() => setIouSheetOpen(false)}
+            onAdd={handleAddIou}
+            onSettle={handleSettleIou}
+            onDelete={handleDeleteIou}
+          />
+
           <RecurringSheet
             open={recurringOpen}
             recurringItems={recurringItems}
@@ -921,8 +1127,16 @@ function AppShell() {
             balances={balances}
             onClose={() => setAdjustTarget(null)}
             onApply={(account, mode, amount) => {
+              const snapshot = cloneSnapshot(ledgerState);
+              const accountLabel =
+                account === 'online'
+                  ? 'Online'
+                  : account === 'cash'
+                    ? 'Cash'
+                    : 'Groww';
               adjustBalance(account, mode, amount);
               triggerSplitPulse();
+              showUndoToast(`Updated ${accountLabel} balance`, snapshot);
             }}
           />
 
@@ -948,12 +1162,6 @@ function AppShell() {
               setSettingsOpen(false);
               setAboutOpen(true);
             }}
-            onOpenRecurring={() => {
-              setSettingsOpen(false);
-              setRecurringOpen(true);
-            }}
-            recurringDueCount={recurringDueCount}
-            recurringTotalCount={recurringItems.length}
             onClose={() => setSettingsOpen(false)}
             onBackupExported={handleBackupExported}
             onRestoreBackup={handleRestoreBackup}

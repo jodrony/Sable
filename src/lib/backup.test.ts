@@ -2,10 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { LedgerState } from '../types/ledger';
 import {
+  buildTransactionsCsv,
   createBackupPayload,
   formatBackupFilename,
+  formatCsvFilename,
   formatLastBackupDate,
+  mergeLedgerById,
   parseAndValidateBackup,
+  type BackupAppearancePrefs,
 } from './backup';
 
 const sampleState: LedgerState = {
@@ -35,30 +39,84 @@ const sampleState: LedgerState = {
   ],
 };
 
-test('createBackupPayload and parseAndValidateBackup round-trip faithfully', () => {
-  const now = new Date(2026, 11, 12, 10, 30, 0);
-  const payload = createBackupPayload(sampleState, now);
+test('createBackupPayload v2 always includes complete ledger, appearance, and specific filenames', () => {
+  const now = new Date(2026, 11, 14, 14, 45, 0);
+  const appearance: BackupAppearancePrefs = {
+    themeMode: 'dark',
+    motionMode: 'reduced',
+    hapticsEnabled: true,
+    accentId: 'terracotta',
+    surfaceStyle: 'gradient',
+    gradientId: 'solstice-clay',
+  };
+  const payload = createBackupPayload(sampleState, now, appearance);
 
   assert.equal(payload.app, 'SABLE');
-  assert.equal(payload.version, 1);
-  assert.equal(formatBackupFilename(now), 'sable-backup-2026-12-12.json');
+  assert.equal(payload.schemaVersion, 2);
+  assert.equal(formatBackupFilename(now), 'SABLE-Full-Backup-2026-12-14_14-45.json');
+  assert.equal(formatCsvFilename(now), 'SABLE-Transactions-2026-12-14.csv');
   assert.ok(formatLastBackupDate(payload.exportedAt).includes('2026'));
+
+  // Always includes all optional arrays/fields even when empty
+  assert.deepEqual(payload.ledger.pinnedItems, []);
+  assert.equal(payload.ledger.monthlyBudget, null);
+  assert.deepEqual(payload.ledger.buyingGoals, []);
+  assert.deepEqual(payload.ledger.recurringItems, []);
+  assert.deepEqual(payload.appearance, appearance);
+
+  // Also populates default appearance when omitted
+  const defaultAppearancePayload = createBackupPayload(sampleState, now);
+  assert.ok(defaultAppearancePayload.appearance !== undefined);
 
   const result = parseAndValidateBackup(JSON.stringify(payload));
   assert.equal(result.ok, true);
   if (result.ok) {
-    assert.deepEqual(result.state, sampleState);
+    assert.deepEqual(result.state.balances, sampleState.balances);
+    assert.deepEqual(result.state.entries, sampleState.entries);
+    assert.deepEqual(result.state.pinnedItems, []);
+    assert.equal(result.state.monthlyBudget, null);
+    assert.deepEqual(result.state.buyingGoals, []);
+    assert.deepEqual(result.state.recurringItems, []);
+    assert.equal(result.preview.schemaVersion, 2);
+    assert.deepEqual(result.preview.appearance, appearance);
   }
 });
 
-test('parseAndValidateBackup rejects malformed JSON and invalid structures safely', () => {
+test('parseAndValidateBackup supports negative finite balances and rejects non-SABLE/malformed payloads', () => {
+  const negativeBal = parseAndValidateBackup(
+    JSON.stringify({
+      app: 'SABLE',
+      schemaVersion: 2,
+      exportedAt: '2026-12-14T10:00:00.000Z',
+      ledger: {
+        balances: { online: -120.5, cash: -10, groww: 5000 },
+        entries: [],
+      },
+    })
+  );
+  assert.equal(negativeBal.ok, true);
+  if (negativeBal.ok) {
+    assert.equal(negativeBal.state.balances.online, -120.5);
+    assert.equal(negativeBal.state.balances.cash, -10);
+  }
+
   assert.equal(parseAndValidateBackup('{not json').ok, false);
   assert.equal(parseAndValidateBackup('[]').ok, false);
   assert.equal(parseAndValidateBackup(JSON.stringify({ balances: {} })).ok, false);
   assert.equal(
     parseAndValidateBackup(
       JSON.stringify({
-        balances: { online: -10, cash: 0, groww: 0 },
+        app: 'OTHER_APP',
+        schemaVersion: 2,
+        ledger: { balances: { online: 0, cash: 0, groww: 0 }, entries: [] },
+      })
+    ).ok,
+    false
+  );
+  assert.equal(
+    parseAndValidateBackup(
+      JSON.stringify({
+        balances: { online: null, cash: 0, groww: 0 },
         entries: [],
       })
     ).ok,
@@ -142,7 +200,7 @@ test('createBackupPayload and parseAndValidateBackup round-trip pinnedItems clea
   const result = parseAndValidateBackup(JSON.stringify(payload));
   assert.equal(result.ok, true);
   if (result.ok) {
-    assert.deepEqual(result.state, withPinned);
+    assert.deepEqual(result.state.pinnedItems, withPinned.pinnedItems);
     assert.equal(result.state.pinnedItems?.[0].category, 'Travel');
     assert.equal(result.state.pinnedItems?.[1].category, undefined);
   }
@@ -179,12 +237,13 @@ test('createBackupPayload and parseAndValidateBackup round-trip monthlyBudget an
   const result = parseAndValidateBackup(JSON.stringify(payload));
   assert.equal(result.ok, true);
   if (result.ok) {
-    assert.deepEqual(result.state, withGoalsAndBudget);
+    assert.equal(result.state.monthlyBudget, 6500);
+    assert.deepEqual(result.state.buyingGoals, withGoalsAndBudget.buyingGoals);
   }
 });
 
-test('createBackupPayload and parseAndValidateBackup round-trip recurringItems', () => {
-  const withRecurring: LedgerState = {
+test('createBackupPayload and parseAndValidateBackup round-trip recurringItems and ious', () => {
+  const withRecurringAndIous: LedgerState = {
     ...sampleState,
     recurringItems: [
       {
@@ -211,12 +270,88 @@ test('createBackupPayload and parseAndValidateBackup round-trip recurringItems',
         lastDeductedCycle: null,
         createdAt: 8000,
       },
+      {
+        id: 'rec-3',
+        title: 'Jio 28d',
+        amount: 299,
+        source: 'online',
+        cadence: 'interval',
+        dueDay: 1,
+        intervalDays: 28,
+        nextDueDate: '2027-01-11',
+        mode: 'auto',
+        paused: false,
+        lastDeductedCycle: '2026-12-14',
+        createdAt: 9000,
+      },
+    ],
+    ious: [
+      {
+        id: 'iou-1',
+        person: 'Arjun',
+        amount: 350,
+        direction: 'lent',
+        source: 'online',
+        note: 'Movie ticket',
+        createdAt: 9500,
+        settled: false,
+        settledAt: null,
+      },
     ],
   };
-  const payload = createBackupPayload(withRecurring, new Date(2026, 11, 14, 13, 0, 0));
+  const payload = createBackupPayload(withRecurringAndIous, new Date(2026, 11, 14, 13, 0, 0));
   const result = parseAndValidateBackup(JSON.stringify(payload));
   assert.equal(result.ok, true);
   if (result.ok) {
-    assert.deepEqual(result.state, withRecurring);
+    assert.deepEqual(result.state.recurringItems, withRecurringAndIous.recurringItems);
+    assert.deepEqual(result.state.ious, withRecurringAndIous.ious);
   }
+});
+
+test('mergeLedgerById preserves current balances and merges items without duplicates', () => {
+  const current: LedgerState = {
+    balances: { online: 3000, cash: 500, groww: 10000 },
+    entries: [
+      { id: 'e1', item: 'Chai', amount: 20, source: 'cash', type: 'spend', date: '2026-12-12', createdAt: 1000 },
+    ],
+    buyingGoals: [
+      { id: 'g1', title: 'Mouse', targetAmount: 1500, savedAmount: 500, status: 'active', createdAt: 1000 },
+    ],
+  };
+  const incoming: LedgerState = {
+    balances: { online: 9999, cash: 9999, groww: 9999 },
+    entries: [
+      { id: 'e1', item: 'Masala Chai', amount: 25, source: 'cash', type: 'spend', date: '2026-12-12', createdAt: 1000 },
+      { id: 'e2', item: 'Bus', amount: 40, source: 'cash', type: 'spend', date: '2026-12-13', createdAt: 2000 },
+    ],
+    pinnedItems: [
+      { id: 'p1', item: 'Coffee', amount: 30, source: 'online', type: 'spend', createdAt: 3000 },
+    ],
+  };
+  const merged = mergeLedgerById(current, incoming);
+  assert.deepEqual(merged.balances, { online: 3000, cash: 500, groww: 10000 });
+  assert.equal(merged.entries.length, 2);
+  assert.equal(merged.entries[0].id, 'e2');
+  assert.equal(merged.entries[1].item, 'Masala Chai');
+  assert.equal(merged.buyingGoals?.length, 1);
+  assert.equal(merged.pinnedItems?.length, 1);
+});
+
+test('buildTransactionsCsv emits UTF-8 BOM, headers, and RFC 4180 escaped cells', () => {
+  const csv = buildTransactionsCsv([
+    {
+      id: 'c1',
+      item: 'Chai, "Special"',
+      amount: 25,
+      source: 'cash',
+      type: 'spend',
+      date: '2026-12-14',
+      createdAt: new Date(2026, 11, 14, 9, 15).getTime(),
+      isOneOff: true,
+    },
+  ]);
+  assert.ok(csv.startsWith('\uFEFFDate,Time,Type,Item/Merchant,Category,Amount,Payment Method,Notes\r\n'));
+  assert.ok(csv.includes('"Chai, ""Special"""'));
+  assert.ok(csv.includes(',Expense,'));
+  assert.ok(csv.includes(',Cash,One-off'));
 });

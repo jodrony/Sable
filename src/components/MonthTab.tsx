@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState, type FormEvent } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ChevronLeft, ChevronRight, Pencil, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Pencil, Search, X } from 'lucide-react';
+import { CATEGORY_META, categorizeEntry } from '../lib/categories';
 import {
   buildMonthGrid,
   formatDaySheetDate,
@@ -14,10 +15,11 @@ import {
   computeMonthSpent,
   computeMonthStats,
   getEntriesForDate,
+  getMonthPrefix,
 } from '../lib/ledgerMath';
 import { TAP_SPRING } from '../lib/motion';
 import { hapticCaution, hapticSnap, hapticSuccess, hapticTick } from '../utils/haptics';
-import type { LedgerEntry } from '../types/ledger';
+import type { CategoryKey, LedgerEntry, PaymentSource } from '../types/ledger';
 import { AnimatedRupee } from './glass/AnimatedRupee';
 import { GlassSheet } from './glass/GlassSheet';
 import { EntryRow } from './EntryRow';
@@ -67,6 +69,9 @@ export function MonthTab({
   const [selectedDateKey, setSelectedDateKey] = useState<string | null>(null);
   const [editingBudget, setEditingBudget] = useState(false);
   const [budgetText, setBudgetText] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [sourceFilter, setSourceFilter] = useState<'all' | PaymentSource>('all');
+  const [categoryFilter, setCategoryFilter] = useState<'all' | CategoryKey>('all');
   const lastDateKeyRef = useRef<string | null>(null);
 
   if (selectedDateKey !== null) {
@@ -108,6 +113,59 @@ export function MonthTab({
     () => (activeSheetDateKey ? getEntriesForDate(entries, activeSheetDateKey) : []),
     [entries, activeSheetDateKey]
   );
+
+  const monthEntries = useMemo(() => {
+    const prefix = getMonthPrefix(viewYear, viewMonth);
+    return entries
+      .filter((e) => e.type === 'spend' && e.date.startsWith(prefix))
+      .sort((a, b) => b.createdAt - a.createdAt);
+  }, [entries, viewYear, viewMonth]);
+
+  const monthCategories = useMemo(() => {
+    const seen = new Set<CategoryKey>();
+    for (const entry of monthEntries) {
+      seen.add(categorizeEntry(entry));
+    }
+    return Object.values(CATEGORY_META).filter((meta) => seen.has(meta.key));
+  }, [monthEntries]);
+
+  const effectiveCategoryFilter: 'all' | CategoryKey =
+    categoryFilter === 'all' || monthCategories.some((c) => c.key === categoryFilter)
+      ? categoryFilter
+      : 'all';
+
+  const hasActiveFilters =
+    searchQuery.trim().length > 0 ||
+    sourceFilter !== 'all' ||
+    effectiveCategoryFilter !== 'all';
+
+  const filteredMonthEntries = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return monthEntries.filter((entry) => {
+      if (sourceFilter !== 'all' && entry.source !== sourceFilter) return false;
+      const catKey = categorizeEntry(entry);
+      if (effectiveCategoryFilter !== 'all' && catKey !== effectiveCategoryFilter) {
+        return false;
+      }
+      if (!q) return true;
+      const catLabel = CATEGORY_META[catKey].label.toLowerCase();
+      const notes = entry.isOneOff ? 'one-off' : '';
+      const amountStr = String(entry.amount);
+      return (
+        entry.item.toLowerCase().includes(q) ||
+        catLabel.includes(q) ||
+        notes.includes(q) ||
+        amountStr.includes(q)
+      );
+    });
+  }, [monthEntries, searchQuery, sourceFilter, effectiveCategoryFilter]);
+
+  const resetFilters = () => {
+    hapticTick();
+    setSearchQuery('');
+    setSourceFilter('all');
+    setCategoryFilter('all');
+  };
 
   const selectedDayTotal = activeSheetDateKey ? dailySpendMap[activeSheetDateKey] ?? 0 : 0;
 
@@ -425,6 +483,159 @@ export function MonthTab({
             <AnimatedRupee value={monthStats.peakAmount} />
           </span>
         </motion.button>
+      </div>
+
+      {/* Monthly Items: Fast client-side Search & Filters */}
+      <div className="mt-6 flex flex-col gap-3" aria-label="Monthly transactions">
+        <div className="flex items-center justify-between px-1">
+          <div className="flex items-center gap-2">
+            <h2 className="text-[14px] font-medium text-[#8E8E93]">Items</h2>
+            {monthEntries.length > 0 && (
+              <span className="rounded-full border border-white/[0.08] bg-white/[0.04] px-2 py-0.5 text-[11px] font-medium tabular-nums text-[#8E8E93]">
+                {hasActiveFilters
+                  ? `${filteredMonthEntries.length}/${monthEntries.length}`
+                  : monthEntries.length}
+              </span>
+            )}
+          </div>
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="text-[12px] font-medium text-[var(--accent)] transition-opacity hover:opacity-80"
+            >
+              Reset filters
+            </button>
+          )}
+        </div>
+
+        {monthEntries.length > 0 && (
+          <div className="flex flex-col gap-2">
+            <div className="obsidian-surface flex min-h-[42px] items-center gap-2 rounded-2xl px-3">
+              <Search aria-hidden="true" className="h-4 w-4 shrink-0 text-[#8E8E93]/80" />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search item, category, ₹..."
+                aria-label="Search monthly transactions"
+                className="w-full bg-transparent text-[13.5px] text-[#F4F4F5] placeholder:text-[#8E8E93]/55 focus:outline-none"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    hapticTick();
+                    setSearchQuery('');
+                  }}
+                  aria-label="Clear search"
+                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[#8E8E93] hover:text-[#F4F4F5]"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+
+            <div className="no-scrollbar -mx-1 flex items-center gap-1.5 overflow-x-auto px-1">
+              {(['all', 'online', 'cash'] as const).map((src) => {
+                const active = sourceFilter === src;
+                const label = src === 'all' ? 'All' : src === 'online' ? 'Online' : 'Cash';
+                return (
+                  <button
+                    key={src}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => {
+                      hapticTick();
+                      setSourceFilter(src);
+                    }}
+                    style={
+                      active
+                        ? {
+                            borderColor: 'var(--accent-border)',
+                            backgroundColor: 'var(--accent-surface)',
+                            color: 'var(--accent)',
+                          }
+                        : undefined
+                    }
+                    className={`shrink-0 rounded-full border px-3 py-1 text-[11.5px] font-medium transition-colors ${
+                      active
+                        ? ''
+                        : 'border-white/[0.08] bg-white/[0.03] text-[#8E8E93] hover:text-[#F4F4F5]'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+
+              {monthCategories.length > 0 && (
+                <span aria-hidden="true" className="mx-0.5 h-3.5 w-px shrink-0 bg-white/[0.1]" />
+              )}
+
+              {monthCategories.map((cat) => {
+                const active = effectiveCategoryFilter === cat.key;
+                return (
+                  <button
+                    key={cat.key}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => {
+                      hapticTick();
+                      setCategoryFilter((prev) => (prev === cat.key ? 'all' : cat.key));
+                    }}
+                    style={
+                      active
+                        ? {
+                            borderColor: 'var(--accent-border)',
+                            backgroundColor: 'var(--accent-surface)',
+                            color: 'var(--accent)',
+                          }
+                        : undefined
+                    }
+                    className={`shrink-0 rounded-full border px-3 py-1 text-[11.5px] font-medium transition-colors ${
+                      active
+                        ? ''
+                        : 'border-white/[0.08] bg-white/[0.03] text-[#8E8E93] hover:text-[#F4F4F5]'
+                    }`}
+                  >
+                    {cat.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        <div className="obsidian-surface rounded-[20px] px-4">
+          {filteredMonthEntries.length > 0 ? (
+            <div className="divide-y divide-white/[0.08]">
+              {filteredMonthEntries.map((entry) => (
+                <EntryRow
+                  key={entry.id}
+                  entry={entry}
+                  onSelect={onSelectEntry}
+                  onRepeat={onRepeatEntry}
+                />
+              ))}
+            </div>
+          ) : monthEntries.length > 0 ? (
+            <div className="flex flex-col items-center justify-center gap-2.5 py-7 text-center">
+              <p className="text-[13.5px] text-[#8E8E93]/85">No matching transactions</p>
+              <button
+                type="button"
+                onClick={resetFilters}
+                className="rounded-full border border-white/[0.1] bg-white/[0.05] px-3.5 py-1 text-[12px] font-medium text-[#F4F4F5]/90 transition-colors hover:bg-white/[0.1]"
+              >
+                Reset filters
+              </button>
+            </div>
+          ) : (
+            <p className="py-7 text-center text-[13.5px] text-[#8E8E93]/70">
+              No transactions this month
+            </p>
+          )}
+        </div>
       </div>
 
       <GlassSheet

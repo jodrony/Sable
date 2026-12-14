@@ -1,12 +1,18 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Bookmark, Download, SlidersHorizontal } from 'lucide-react';
+import { Bookmark, Download, LayoutGrid, SlidersHorizontal, X } from 'lucide-react';
 import { formatINR, formatTodayHeading } from '../lib/format';
 import { computeSourceSplit, type FrequentChip } from '../lib/ledgerMath';
 import { TAP_SPRING } from '../lib/motion';
 import { usePWAInstall } from '../hooks/usePWAInstall';
-import { hapticSnap } from '../utils/haptics';
-import type { Balances, LedgerEntry, PinnedItem, SpendBySource } from '../types/ledger';
+import { hapticSnap, hapticTick } from '../utils/haptics';
+import type {
+  Balances,
+  LedgerEntry,
+  PaymentSource,
+  PinnedItem,
+  SpendBySource,
+} from '../types/ledger';
 import { AnimatedRupee } from './glass/AnimatedRupee';
 import { EntryRow } from './EntryRow';
 
@@ -19,6 +25,8 @@ interface TodayTabProps {
   entries: LedgerEntry[];
   frequentChips?: FrequentChip[];
   pinnedItems?: PinnedItem[];
+  recurringActiveCount?: number;
+  recurringDueCount?: number;
   cloudSyncStatus?: 'off' | 'live' | 'syncing' | 'offline';
   userName?: string | null;
   userEmail?: string | null;
@@ -29,6 +37,7 @@ interface TodayTabProps {
   onRepeatEntry: (entry: LedgerEntry) => void;
   onSwipeDeleteEntry: (entry: LedgerEntry) => void;
   onOpenSavedItems?: () => void;
+  onOpenAdditionalFeatures?: () => void;
   onOpenSettings: () => void;
 }
 
@@ -41,6 +50,8 @@ export function TodayTab({
   entries,
   frequentChips = [],
   pinnedItems = [],
+  recurringActiveCount = 0,
+  recurringDueCount = 0,
   cloudSyncStatus = 'off',
   userName = null,
   userEmail = null,
@@ -51,10 +62,22 @@ export function TodayTab({
   onRepeatEntry,
   onSwipeDeleteEntry,
   onOpenSavedItems,
+  onOpenAdditionalFeatures,
   onOpenSettings,
 }: TodayTabProps) {
   const { onlinePct, cashPct } = useMemo(() => computeSourceSplit(balances), [balances]);
   const { isInstallable, install } = usePWAInstall();
+  const [sourceFilter, setSourceFilter] = useState<'all' | PaymentSource>('all');
+
+  const visibleEntries = useMemo(() => {
+    if (sourceFilter === 'all') return entries;
+    return entries.filter((entry) => entry.source === sourceFilter);
+  }, [entries, sourceFilter]);
+
+  const toggleSourceFilter = (target: PaymentSource) => {
+    hapticTick();
+    setSourceFilter((prev) => (prev === target ? 'all' : target));
+  };
 
   const displayFirstName = useMemo(() => {
     const cleanName = userName?.trim();
@@ -76,19 +99,12 @@ export function TodayTab({
     : `Good ${greetingPrefix.toLowerCase()}`;
   const userMonogram = displayFirstName ? displayFirstName.charAt(0).toUpperCase() : 'S';
 
-  const { remainingDaysInMonth, dailyPace, paceBarPct } = useMemo(() => {
-    const [y, m, d] = todayKey.split('-').map(Number);
-    const totalDays = new Date(y || 2026, m || 1, 0).getDate() || 30;
-    const currentDay = Math.min(totalDays, Math.max(1, d || 1));
-    const remaining = Math.max(1, totalDays - currentDay + 1);
-    const pace = Math.max(0, Math.round(spendable / remaining));
-    const ratioPct = Math.min(100, Math.max(8, Math.round((remaining / totalDays) * 100)));
-    return {
-      remainingDaysInMonth: remaining,
-      dailyPace: pace,
-      paceBarPct: ratioPct,
-    };
-  }, [todayKey, spendable]);
+  const featuresSubtitle =
+    recurringDueCount > 0
+      ? `${recurringDueCount} ${recurringDueCount === 1 ? 'bill' : 'bills'} due`
+      : recurringActiveCount > 0
+        ? `${recurringActiveCount} active ${recurringActiveCount === 1 ? 'bill' : 'bills'}`
+        : 'Bills & more';
 
   return (
     <section
@@ -210,31 +226,32 @@ export function TodayTab({
           </div>
         </div>
 
-        <div
-          aria-label={`Daily pace ${formatINR(dailyPace)} per day over ${remainingDaysInMonth} days left`}
-          title={`${remainingDaysInMonth} days left this month`}
-          className="obsidian-surface min-w-[112px] shrink-0 rounded-[18px] px-3.5 py-2.5 text-right"
-        >
-          <p className="text-[10.5px] font-medium tracking-[0.01em] text-[#8E8E93]">
-            Daily pace
-          </p>
-          <p className="mt-0.5 text-[14.5px] font-semibold leading-tight tabular-nums text-[#F4F4F5]">
-            {formatINR(dailyPace)}{' '}
-            <span className="text-[11px] font-normal text-[#8E8E93]">/ day</span>
-          </p>
-          <div
-            aria-hidden="true"
-            className="mt-2 h-[3px] w-full overflow-hidden rounded-full bg-white/[0.08]"
+        {onOpenAdditionalFeatures && (
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.96 }}
+            transition={TAP_SPRING}
+            onClick={() => {
+              hapticTick();
+              onOpenAdditionalFeatures();
+            }}
+            aria-label={`Additional Features: ${featuresSubtitle}`}
+            className="obsidian-surface transform-gpu min-w-[116px] shrink-0 rounded-[18px] px-3.5 py-2.5 text-left transition-colors hover:border-white/[0.16] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
           >
-            <div
-              className="h-full rounded-full transition-[width] duration-300 ease-out"
-              style={{
-                width: `${paceBarPct}%`,
-                backgroundColor: 'var(--accent)',
-              }}
-            />
-          </div>
-        </div>
+            <span className="flex items-center gap-1.5 whitespace-nowrap text-[11px] font-medium tracking-[0.01em] text-[#8E8E93]">
+              <LayoutGrid aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+              <span>Features</span>
+            </span>
+            <p
+              style={recurringDueCount > 0 ? { color: 'var(--accent)' } : undefined}
+              className={`mt-1 whitespace-nowrap text-[13px] font-semibold leading-tight tabular-nums ${
+                recurringDueCount > 0 ? '' : 'text-[#F4F4F5]/90'
+              }`}
+            >
+              {featuresSubtitle}
+            </p>
+          </motion.button>
+        )}
       </div>
 
       <div className="mt-6">
@@ -244,22 +261,76 @@ export function TodayTab({
             <p className="mt-1 text-[24px] font-semibold leading-none tracking-[-0.02em] text-[#F4F4F5]">
               <AnimatedRupee value={spentToday} />
             </p>
-            <p
+            <div
+              role="group"
               aria-label={`Today spend breakdown: Online ${formatINR(spentTodayBySource.online)}, Cash ${formatINR(spentTodayBySource.cash)}`}
-              className="mt-2 flex items-center gap-2 text-[13px] text-[#8E8E93] tabular-nums"
+              className="mt-2 flex flex-wrap items-center gap-1.5 text-[12.5px] text-[#8E8E93] tabular-nums"
             >
-              <span className="inline-flex items-center gap-1.5">
+              <button
+                type="button"
+                aria-pressed={sourceFilter === 'online'}
+                onClick={() => toggleSourceFilter('online')}
+                style={
+                  sourceFilter === 'online'
+                    ? {
+                        borderColor: 'var(--accent-border)',
+                        backgroundColor: 'var(--accent-surface)',
+                      }
+                    : undefined
+                }
+                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 transition-colors ${
+                  sourceFilter === 'online'
+                    ? 'text-[#F4F4F5]'
+                    : 'border-white/[0.08] bg-white/[0.03] hover:border-white/[0.16]'
+                }`}
+              >
                 <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[#94A3B8]" />
                 <span>Online</span>
-                <span className="font-medium text-[#F4F4F5]/82">{formatINR(spentTodayBySource.online)}</span>
-              </span>
-              <span aria-hidden="true" className="text-white/22">·</span>
-              <span className="inline-flex items-center gap-1.5">
+                <span className="font-medium text-[#F4F4F5]/85">
+                  {formatINR(spentTodayBySource.online)}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                aria-pressed={sourceFilter === 'cash'}
+                onClick={() => toggleSourceFilter('cash')}
+                style={
+                  sourceFilter === 'cash'
+                    ? {
+                        borderColor: 'var(--accent-border)',
+                        backgroundColor: 'var(--accent-surface)',
+                      }
+                    : undefined
+                }
+                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 transition-colors ${
+                  sourceFilter === 'cash'
+                    ? 'text-[#F4F4F5]'
+                    : 'border-white/[0.08] bg-white/[0.03] hover:border-white/[0.16]'
+                }`}
+              >
                 <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[#C2A878]" />
                 <span>Cash</span>
-                <span className="font-medium text-[#F4F4F5]/82">{formatINR(spentTodayBySource.cash)}</span>
-              </span>
-            </p>
+                <span className="font-medium text-[#F4F4F5]/85">
+                  {formatINR(spentTodayBySource.cash)}
+                </span>
+              </button>
+
+              {sourceFilter !== 'all' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    hapticTick();
+                    setSourceFilter('all');
+                  }}
+                  aria-label="Clear filter"
+                  className="inline-flex items-center gap-1 rounded-full border border-white/[0.08] bg-white/[0.04] px-2 py-0.5 text-[11.5px] font-medium text-[#8E8E93] transition-colors hover:text-[#F4F4F5]"
+                >
+                  <X aria-hidden="true" className="h-3 w-3" />
+                  <span>Clear</span>
+                </button>
+              )}
+            </div>
           </div>
 
           {onOpenSavedItems && (
@@ -298,10 +369,10 @@ export function TodayTab({
 
       <div className="mt-4" aria-label="Today's expenses">
         <div className="obsidian-surface rounded-[20px] px-4">
-          {entries.length > 0 ? (
+          {visibleEntries.length > 0 ? (
             <div className="divide-y divide-white/[0.08]">
               <AnimatePresence initial={false}>
-                {entries.map((entry) => (
+                {visibleEntries.map((entry) => (
                   <EntryRow
                     key={entry.id}
                     entry={entry}
@@ -311,6 +382,22 @@ export function TodayTab({
                   />
                 ))}
               </AnimatePresence>
+            </div>
+          ) : entries.length > 0 && sourceFilter !== 'all' ? (
+            <div className="flex flex-col items-center justify-center gap-2.5 py-7 text-center">
+              <p className="text-[13.5px] text-[#8E8E93]/85">
+                No {sourceFilter === 'online' ? 'Online' : 'Cash'} spends today
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  hapticTick();
+                  setSourceFilter('all');
+                }}
+                className="rounded-full border border-white/[0.1] bg-white/[0.05] px-3.5 py-1 text-[12px] font-medium text-[#F4F4F5]/90 transition-colors hover:bg-white/[0.1]"
+              >
+                Show all
+              </button>
             </div>
           ) : (
             <p className="py-7 text-center text-[14px] text-[#8E8E93]/70">No spend</p>

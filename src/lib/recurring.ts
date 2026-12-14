@@ -12,6 +12,50 @@ export const WEEKDAY_PILLS: { day: number; short: string; label: string }[] = [
   { day: 0, short: 'S', label: 'Sun' },
 ];
 
+export const DATE_KEY_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+
+export function isValidDateKey(value: unknown): value is string {
+  if (typeof value !== 'string' || !DATE_KEY_REGEX.test(value)) return false;
+  const [y, m, d] = value.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d;
+}
+
+/**
+ * Timezone-safe calendar day arithmetic on local YYYY-MM-DD strings.
+ * Avoids 86400000ms timestamps and UTC toISOString shifts.
+ */
+export function addDaysToDateKey(dateKey: string, deltaDays: number): string {
+  const [y, m, d] = dateKey.split('-').map(Number);
+  return toDateKey(new Date(y, m - 1, d + deltaDays));
+}
+
+export function clampIntervalDays(raw: unknown): number {
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) return 28;
+  const rounded = Math.round(raw);
+  if (rounded <= 0) return 28;
+  return Math.min(365, Math.max(1, rounded));
+}
+
+export function advanceIntervalNextDueDate(
+  currentDueDate: string,
+  intervalDays: number,
+  todayKey: string
+): { stampedCycle: string; nextDueDate: string } {
+  const step = clampIntervalDays(intervalDays);
+  let nextDueDate = addDaysToDateKey(currentDueDate, step);
+  let guard = 0;
+  // If multiple cycles elapsed while offline, roll forward cleanly without duplicate charges
+  while (nextDueDate <= todayKey && guard < 1000) {
+    nextDueDate = addDaysToDateKey(nextDueDate, step);
+    guard += 1;
+  }
+  return {
+    stampedCycle: currentDueDate,
+    nextDueDate,
+  };
+}
+
 export function getIsoWeekKey(date: Date): string {
   const utc = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
   const dayNum = utc.getUTCDay() || 7;
@@ -23,8 +67,12 @@ export function getIsoWeekKey(date: Date): string {
 
 export function getRecurringCycleKey(
   cadence: RecurringCadence,
-  now: Date = new Date()
+  now: Date = new Date(),
+  nextDueDate?: string | null
 ): string {
+  if (cadence === 'interval') {
+    return isValidDateKey(nextDueDate) ? nextDueDate : toDateKey(now);
+  }
   if (cadence === 'weekly') {
     return getIsoWeekKey(now);
   }
@@ -36,7 +84,7 @@ export function getRecurringCycleKey(
 export function clampDueDay(cadence: RecurringCadence, rawDay: number): number {
   const rounded = Math.round(rawDay);
   if (!Number.isFinite(rounded)) {
-    return cadence === 'monthly' ? 1 : 1;
+    return 1;
   }
   if (cadence === 'weekly') {
     return Math.min(6, Math.max(0, rounded));
@@ -45,9 +93,13 @@ export function clampDueDay(cadence: RecurringCadence, rawDay: number): number {
 }
 
 export function isRecurringDueReached(
-  item: Pick<RecurringItem, 'cadence' | 'dueDay'>,
+  item: Pick<RecurringItem, 'cadence' | 'dueDay' | 'nextDueDate'>,
   now: Date = new Date()
 ): boolean {
+  if (item.cadence === 'interval') {
+    if (!isValidDateKey(item.nextDueDate)) return false;
+    return toDateKey(now) >= item.nextDueDate;
+  }
   const due = clampDueDay(item.cadence, item.dueDay);
   if (item.cadence === 'monthly') {
     const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
@@ -61,9 +113,13 @@ export function isRecurringDueReached(
 }
 
 export function isRecurringItemPaidForCycle(
-  item: Pick<RecurringItem, 'cadence' | 'lastDeductedCycle'>,
+  item: Pick<RecurringItem, 'cadence' | 'lastDeductedCycle' | 'nextDueDate'>,
   now: Date = new Date()
 ): boolean {
+  if (item.cadence === 'interval') {
+    const todayKey = toDateKey(now);
+    return item.lastDeductedCycle === todayKey;
+  }
   return item.lastDeductedCycle === getRecurringCycleKey(item.cadence, now);
 }
 
@@ -72,14 +128,45 @@ export function isRecurringItemDue(
   now: Date = new Date()
 ): boolean {
   if (item.paused) return false;
+  if (item.cadence === 'interval') {
+    if (!isValidDateKey(item.nextDueDate)) return false;
+    const todayKey = toDateKey(now);
+    return todayKey >= item.nextDueDate && item.lastDeductedCycle !== item.nextDueDate;
+  }
   if (isRecurringItemPaidForCycle(item, now)) return false;
   return isRecurringDueReached(item, now);
 }
 
+export function formatShortDueDate(dateKey: string): string {
+  if (!isValidDateKey(dateKey)) return dateKey;
+  const [y, m, d] = dateKey.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString('en-IN', {
+    day: 'numeric',
+    month: 'short',
+  });
+}
+
 export function formatRecurringSchedule(
   cadence: RecurringCadence,
-  dueDay: number
+  dueDay: number,
+  options?: {
+    intervalDays?: number | null;
+    nextDueDate?: string | null;
+    todayKey?: string;
+  }
 ): string {
+  if (cadence === 'interval') {
+    const days = clampIntervalDays(options?.intervalDays);
+    const dayUnit = days === 1 ? 'day' : 'days';
+    const nextDate = options?.nextDueDate;
+    const todayKey = options?.todayKey ?? toDateKey(new Date());
+    if (isValidDateKey(nextDate)) {
+      if (nextDate === todayKey) return `Every ${days} ${dayUnit} · Due today`;
+      if (nextDate < todayKey) return `Every ${days} ${dayUnit} · Due`;
+      return `Every ${days} ${dayUnit} · Next: ${formatShortDueDate(nextDate)}`;
+    }
+    return `Every ${days} ${dayUnit}`;
+  }
   const cleanDay = clampDueDay(cadence, dueDay);
   if (cadence === 'weekly') {
     const found = WEEKDAY_PILLS.find((d) => d.day === cleanDay);
@@ -118,22 +205,47 @@ export function applyDueAutoRecurringToState(
     return { nextState: state, deducted: [] };
   }
 
-  const dueAutoItems: { item: RecurringItem; cycleKey: string }[] = [];
+  const todayKey = toDateKey(now);
+  const dueAutoItems: {
+    item: RecurringItem;
+    cycleKey: string;
+    nextDueDate?: string;
+  }[] = [];
+
   for (const item of recurring) {
     if (item.mode !== 'auto') continue;
-    const cycleKey = getRecurringCycleKey(item.cadence, now);
-    if (skippedCycleKeys?.has(`${item.id}:${cycleKey}`)) continue;
     if (!isRecurringItemDue(item, now)) continue;
-    dueAutoItems.push({ item, cycleKey });
+    const cycleKey =
+      item.cadence === 'interval'
+        ? (item.nextDueDate as string)
+        : getRecurringCycleKey(item.cadence, now);
+    if (skippedCycleKeys?.has(`${item.id}:${cycleKey}`)) continue;
+
+    if (item.cadence === 'interval' && isValidDateKey(item.nextDueDate)) {
+      const advanced = advanceIntervalNextDueDate(
+        item.nextDueDate,
+        clampIntervalDays(item.intervalDays),
+        todayKey
+      );
+      dueAutoItems.push({
+        item,
+        cycleKey: advanced.stampedCycle,
+        nextDueDate: advanced.nextDueDate,
+      });
+    } else {
+      dueAutoItems.push({ item, cycleKey });
+    }
   }
 
   if (dueAutoItems.length === 0) {
     return { nextState: state, deducted: [] };
   }
 
-  const dateKey = toDateKey(now);
-  const dueMap = new Map<string, string>(
-    dueAutoItems.map(({ item, cycleKey }) => [item.id, cycleKey])
+  const dueMap = new Map<string, { cycleKey: string; nextDueDate?: string }>(
+    dueAutoItems.map(({ item, cycleKey, nextDueDate }) => [
+      item.id,
+      { cycleKey, nextDueDate },
+    ])
   );
 
   const ledgerWithEntries = applyEntriesToState(
@@ -143,7 +255,7 @@ export function applyDueAutoRecurringToState(
       amount: item.amount,
       source: item.source,
       type: 'spend' as const,
-      date: dateKey,
+      date: todayKey,
       isOneOff: false,
     })),
     createId,
@@ -151,17 +263,21 @@ export function applyDueAutoRecurringToState(
   );
 
   const updatedRecurring = recurring.map((item) => {
-    const stampedCycle = dueMap.get(item.id);
-    if (!stampedCycle) return item;
-    return { ...item, lastDeductedCycle: stampedCycle };
+    const update = dueMap.get(item.id);
+    if (!update) return item;
+    if (item.cadence === 'interval' && update.nextDueDate) {
+      return {
+        ...item,
+        lastDeductedCycle: update.cycleKey,
+        nextDueDate: update.nextDueDate,
+      };
+    }
+    return { ...item, lastDeductedCycle: update.cycleKey };
   });
 
   return {
     nextState: {
       ...ledgerWithEntries,
-      pinnedItems: state.pinnedItems ?? [],
-      monthlyBudget: state.monthlyBudget ?? null,
-      buyingGoals: state.buyingGoals ?? [],
       recurringItems: updatedRecurring,
     },
     deducted: dueAutoItems.map(({ item, cycleKey }) => ({
@@ -185,7 +301,7 @@ export function deductSingleRecurringInState(
     return { nextState: state, deductedItem: null };
   }
 
-  const cycleKey = getRecurringCycleKey(target.cadence, now);
+  const todayKey = toDateKey(now);
   const ledgerWithEntry = applyEntriesToState(
     state,
     [
@@ -194,7 +310,7 @@ export function deductSingleRecurringInState(
         amount: target.amount,
         source: target.source,
         type: 'spend',
-        date: toDateKey(now),
+        date: todayKey,
         isOneOff: false,
       },
     ],
@@ -205,12 +321,28 @@ export function deductSingleRecurringInState(
   return {
     nextState: {
       ...ledgerWithEntry,
-      pinnedItems: state.pinnedItems ?? [],
-      monthlyBudget: state.monthlyBudget ?? null,
-      buyingGoals: state.buyingGoals ?? [],
-      recurringItems: recurring.map((item) =>
-        item.id === recurringId ? { ...item, lastDeductedCycle: cycleKey } : item
-      ),
+      recurringItems: recurring.map((item) => {
+        if (item.id !== recurringId) return item;
+        if (item.cadence === 'interval') {
+          const baseDate = isValidDateKey(item.nextDueDate)
+            ? item.nextDueDate
+            : todayKey;
+          const advanced = advanceIntervalNextDueDate(
+            baseDate,
+            clampIntervalDays(item.intervalDays),
+            todayKey
+          );
+          return {
+            ...item,
+            lastDeductedCycle: advanced.stampedCycle,
+            nextDueDate: advanced.nextDueDate,
+          };
+        }
+        return {
+          ...item,
+          lastDeductedCycle: getRecurringCycleKey(target.cadence, now),
+        };
+      }),
     },
     deductedItem: target,
   };

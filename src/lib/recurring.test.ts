@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  addDaysToDateKey,
+  advanceIntervalNextDueDate,
   applyDueAutoRecurringToState,
   deductSingleRecurringInState,
   formatRecurringSchedule,
@@ -126,4 +128,77 @@ test('formatRecurringSchedule renders ordinals and weekday labels cleanly', () =
   assert.equal(formatRecurringSchedule('monthly', 13), 'Monthly · 13th');
   assert.equal(formatRecurringSchedule('monthly', 23), 'Monthly · 23rd');
   assert.equal(formatRecurringSchedule('weekly', 0), 'Weekly · Sun');
+  assert.equal(
+    formatRecurringSchedule('interval', 1, {
+      intervalDays: 28,
+      nextDueDate: '2026-12-14',
+      todayKey: '2026-12-14',
+    }),
+    'Every 28 days · Due today'
+  );
+  assert.equal(
+    formatRecurringSchedule('interval', 1, {
+      intervalDays: 28,
+      nextDueDate: '2027-01-11',
+      todayKey: '2026-12-14',
+    }),
+    'Every 28 days · Next: 11 Jan'
+  );
+});
+
+test('28-day interval date advancement handles month/year boundaries and leap years safely', () => {
+  // Dec 14 2026 + 28 days = Jan 11 2027 (crosses year boundary)
+  assert.equal(addDaysToDateKey('2026-12-14', 28), '2027-01-11');
+  // Leap year Feb 10 2024 + 28 days = Mar 9 2024 (Feb has 29 days)
+  assert.equal(addDaysToDateKey('2024-02-10', 28), '2024-03-09');
+  // Non-leap year Feb 10 2026 + 28 days = Mar 10 2026 (Feb has 28 days)
+  assert.equal(addDaysToDateKey('2026-02-10', 28), '2026-03-10');
+
+  // Missed multiple cycles while offline: rolls nextDueDate cleanly past today without spamming
+  const catchup = advanceIntervalNextDueDate('2026-10-01', 28, '2026-12-14');
+  assert.equal(catchup.stampedCycle, '2026-10-01');
+  assert.equal(catchup.nextDueDate, '2026-12-24');
+});
+
+test('interval recurring auto-deduct logs once, advances nextDueDate, and supports undo', () => {
+  const preState: LedgerState = {
+    balances: { online: 3000, cash: 500, groww: 0 },
+    entries: [],
+    recurringItems: [
+      {
+        id: 'int-1',
+        title: 'Jio 28d',
+        amount: 299,
+        source: 'online',
+        cadence: 'interval',
+        dueDay: 1,
+        intervalDays: 28,
+        nextDueDate: '2026-12-14',
+        mode: 'auto',
+        paused: false,
+        lastDeductedCycle: null,
+        createdAt: 1000,
+      },
+    ],
+  };
+
+  let seq = 0;
+  const now = new Date(2026, 11, 14, 14, 0, 0);
+  const res = applyDueAutoRecurringToState(preState, now, () => `e-${++seq}`);
+  assert.equal(res.deducted.length, 1);
+  assert.equal(res.deducted[0].cycleKey, '2026-12-14');
+  assert.equal(res.nextState.balances.online, 2701);
+  assert.equal(res.nextState.recurringItems?.[0].nextDueDate, '2027-01-11');
+  assert.equal(res.nextState.recurringItems?.[0].lastDeductedCycle, '2026-12-14');
+
+  // Immediate re-run does not double-charge
+  const second = applyDueAutoRecurringToState(res.nextState, now, () => `e-${++seq}`);
+  assert.equal(second.deducted.length, 0);
+  assert.equal(second.nextState.balances.online, 2701);
+
+  // Skip set blocks re-deduct after undo restored preState
+  const skipped = new Set<string>([`int-1:${res.deducted[0].cycleKey}`]);
+  const afterUndo = applyDueAutoRecurringToState(preState, now, () => `e-${++seq}`, skipped);
+  assert.equal(afterUndo.deducted.length, 0);
+  assert.equal(preState.recurringItems?.[0].nextDueDate, '2026-12-14');
 });

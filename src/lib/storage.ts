@@ -13,6 +13,7 @@ export function createEmptyLedger(): LedgerState {
     monthlyBudget: null,
     buyingGoals: [],
     recurringItems: [],
+    ious: [],
   };
 }
 
@@ -111,6 +112,7 @@ export function loadLedger(): LedgerState {
           : null,
       buyingGoals: Array.isArray(parsed.buyingGoals) ? parsed.buyingGoals : [],
       recurringItems: Array.isArray(parsed.recurringItems) ? parsed.recurringItems : [],
+      ious: Array.isArray(parsed.ious) ? parsed.ious : [],
     };
   } catch {
     return createEmptyLedger();
@@ -126,6 +128,9 @@ export function saveLedger(state: LedgerState): void {
   }
 }
 
+/**
+ * Clears ONLY financial & onboarding keys; intentionally leaves `sable_appearance_prefs` untouched.
+ */
 export function clearAllStorage(): void {
   if (typeof window === 'undefined') return;
   try {
@@ -137,6 +142,8 @@ export function clearAllStorage(): void {
     // Ignore storage errors cleanly
   }
 }
+
+export const clearFinancialStorage = clearAllStorage;
 
 export function requestPersistentStorage(): void {
   if (typeof navigator === 'undefined') return;

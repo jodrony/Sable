@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { LedgerState } from '../types/ledger';
 import {
+  addIouInState,
   adjustBalanceInState,
   applyEntriesToState,
   computeDaySpendBySource,
@@ -17,7 +18,10 @@ import {
   computeSpendable,
   computeTopItems,
   deleteEntryFromState,
+  deleteIouInState,
   restoreEntryInState,
+  settleIouInState,
+  transferBetweenSourcesInState,
   updateEntryInState,
 } from './ledgerMath';
 
@@ -176,6 +180,135 @@ test('restoreEntryInState restores deleted entry and balance accurately, and com
     current: 10000,
     next: 10500,
   });
+});
+
+test('core ledger mutators preserve pinnedItems, monthlyBudget, buyingGoals, and recurringItems', () => {
+  const fullState: LedgerState = {
+    ...baseState,
+    pinnedItems: [
+      { id: 'p1', item: 'Chai', amount: 20, source: 'cash', type: 'spend', createdAt: 10 },
+    ],
+    monthlyBudget: 8000,
+    buyingGoals: [
+      { id: 'g1', title: 'Monitor', targetAmount: 12000, savedAmount: 3000, status: 'active', createdAt: 20 },
+    ],
+    recurringItems: [
+      {
+        id: 'r1',
+        title: 'Broadband',
+        amount: 799,
+        source: 'online',
+        cadence: 'monthly',
+        dueDay: 5,
+        mode: 'manual',
+        paused: false,
+        lastDeductedCycle: null,
+        createdAt: 30,
+      },
+    ],
+  };
+
+  const added = applyEntriesToState(
+    fullState,
+    [{ item: 'Coffee', amount: 50, source: 'cash', type: 'spend', date: '2026-12-14' }],
+    () => 'new-1',
+    500
+  );
+  assert.equal(added.pinnedItems?.length, 1);
+  assert.equal(added.monthlyBudget, 8000);
+  assert.equal(added.buyingGoals?.length, 1);
+  assert.equal(added.recurringItems?.length, 1);
+
+  const updated = updateEntryInState(added, 'new-1', {
+    item: 'Filter Coffee',
+    amount: 60,
+    source: 'online',
+  });
+  assert.equal(updated.pinnedItems?.length, 1);
+  assert.equal(updated.monthlyBudget, 8000);
+  assert.equal(updated.buyingGoals?.length, 1);
+  assert.equal(updated.recurringItems?.length, 1);
+
+  const removedEntry = updated.entries.find((e) => e.id === 'new-1')!;
+  const deleted = deleteEntryFromState(updated, 'new-1');
+  assert.equal(deleted.pinnedItems?.length, 1);
+  assert.equal(deleted.monthlyBudget, 8000);
+  assert.equal(deleted.buyingGoals?.length, 1);
+  assert.equal(deleted.recurringItems?.length, 1);
+
+  const restored = restoreEntryInState(deleted, removedEntry);
+  assert.equal(restored.pinnedItems?.length, 1);
+  assert.equal(restored.monthlyBudget, 8000);
+  assert.equal(restored.buyingGoals?.length, 1);
+  assert.equal(restored.recurringItems?.length, 1);
+});
+
+test('transferBetweenSourcesInState shifts balances without altering Spendable or Spend totals', () => {
+  const beforeSpendable = computeSpendable(baseState.balances);
+  const beforeMonth = computeMonthSpent(baseState.entries, 2026, 11);
+
+  const afterAtm = transferBetweenSourcesInState(baseState, 'online', 'cash', 1500);
+  assert.equal(afterAtm.balances.online, 8500);
+  assert.equal(afterAtm.balances.cash, 3500);
+  assert.equal(computeSpendable(afterAtm.balances), beforeSpendable);
+  assert.equal(computeMonthSpent(afterAtm.entries, 2026, 11), beforeMonth);
+
+  const afterDeposit = transferBetweenSourcesInState(afterAtm, 'cash', 'online', 500);
+  assert.equal(afterDeposit.balances.online, 9000);
+  assert.equal(afterDeposit.balances.cash, 3000);
+  assert.equal(computeSpendable(afterDeposit.balances), beforeSpendable);
+});
+
+test('IOU create, settle, and delete update balances and support undo restoration', () => {
+  let seq = 0;
+  // 1. Lent ₹400 online with updateBalanceNow=true -> deducts from online
+  const afterLent = addIouInState(
+    baseState,
+    {
+      person: 'Arjun',
+      amount: 400,
+      direction: 'lent',
+      source: 'online',
+      note: 'Lunch split',
+      updateBalanceNow: true,
+    },
+    () => `iou-${++seq}`,
+    1000
+  );
+  assert.equal(afterLent.balances.online, 9600);
+  assert.equal(afterLent.ious?.length, 1);
+  assert.equal(afterLent.ious?.[0].settled, false);
+
+  // 2. Borrowed ₹300 cash with updateBalanceNow=false -> balance unchanged
+  const afterBorrowed = addIouInState(
+    afterLent,
+    {
+      person: 'Riya',
+      amount: 300,
+      direction: 'borrowed',
+      source: 'cash',
+      updateBalanceNow: false,
+    },
+    () => `iou-${++seq}`,
+    2000
+  );
+  assert.equal(afterBorrowed.balances.cash, 2000);
+  assert.equal(afterBorrowed.ious?.length, 2);
+
+  // 3. Settle Arjun's lent IOU via Cash -> adds ₹400 to cash
+  const settledLent = settleIouInState(afterBorrowed, 'iou-1', 'cash', 3000);
+  assert.equal(settledLent.nextState.balances.cash, 2400);
+  assert.equal(settledLent.nextState.ious?.find((i) => i.id === 'iou-1')?.settled, true);
+
+  // 4. Settle Riya's borrowed IOU via Online -> deducts ₹300 from online
+  const settledBorrowed = settleIouInState(settledLent.nextState, 'iou-2', 'online', 4000);
+  assert.equal(settledBorrowed.nextState.balances.online, 9300);
+  assert.equal(settledBorrowed.nextState.ious?.find((i) => i.id === 'iou-2')?.settled, true);
+
+  // 5. Delete settled IOU removes item without touching balances
+  const afterDelete = deleteIouInState(settledBorrowed.nextState, 'iou-1');
+  assert.equal(afterDelete.ious?.length, 1);
+  assert.equal(afterDelete.balances.online, 9300);
 });
 
 test('computeFrequentSpendChips groups repeated spends, ranks by frequency then recency, and hides singles', () => {

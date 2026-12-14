@@ -21,6 +21,7 @@ function hasNonEmptyLedger(state: LedgerState): boolean {
     (typeof state.monthlyBudget === 'number' && state.monthlyBudget > 0) ||
     (state.buyingGoals?.length ?? 0) > 0 ||
     (state.recurringItems?.length ?? 0) > 0 ||
+    (state.ious?.length ?? 0) > 0 ||
     state.balances.online > 0 ||
     state.balances.cash > 0 ||
     state.balances.groww > 0
@@ -142,6 +143,7 @@ export function useCloudSync({
                   monthlyBudget: localNormalized.monthlyBudget ?? null,
                   buyingGoals: localNormalized.buyingGoals ?? [],
                   recurringItems: localNormalized.recurringItems ?? [],
+                  ious: localNormalized.ious ?? [],
                 }
               : localNormalized;
           const mergedJson = JSON.stringify(mergedState);
@@ -334,7 +336,7 @@ export function useCloudSync({
     }
   }, [user, reconcileWithCloud]);
 
-  const disconnectGoogleSync = useCallback(async () => {
+  const disconnectGoogleSync = useCallback(async (silent = false) => {
     setSyncBusy(true);
     try {
       await signOutGoogle();
@@ -343,11 +345,15 @@ export function useCloudSync({
       setHasLoadedCloud(false);
       setSyncError(null);
       setLastSyncedAt(null);
-      onNotifyRef.current('Signed out — staying local');
+      if (!silent) {
+        onNotifyRef.current('Signed out — staying local');
+      }
     } catch (err) {
       const msg = formatFirebaseError(err);
       setSyncError(msg);
-      onNotifyRef.current('Could not sign out', 'error');
+      if (!silent) {
+        onNotifyRef.current('Could not sign out', 'error');
+      }
     } finally {
       setSyncBusy(false);
     }

@@ -26,13 +26,18 @@ import {
 import type {
   Balances,
   BuyingGoal,
+  IouItem,
   LedgerEntry,
   LedgerState,
   PinnedItem,
   RecurringItem,
 } from '../types/ledger';
 import { isValidIconKey } from './itemIcon';
-import { clampDueDay } from './recurring';
+import {
+  clampDueDay,
+  clampIntervalDays,
+  isValidDateKey,
+} from './recurring';
 
 const coreConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY?.trim() || '',
@@ -338,7 +343,7 @@ function sanitizeGoalsFromRemote(raw: unknown): BuyingGoal[] {
 }
 
 function sanitizeRecurringForWrite(item: RecurringItem): RecurringItem {
-  return {
+  const clean: RecurringItem = {
     id: item.id,
     title: item.title.trim(),
     amount: Math.round(item.amount * 100) / 100,
@@ -353,6 +358,13 @@ function sanitizeRecurringForWrite(item: RecurringItem): RecurringItem {
         : null,
     createdAt: item.createdAt,
   };
+  if (item.cadence === 'interval') {
+    clean.intervalDays = clampIntervalDays(item.intervalDays);
+    if (isValidDateKey(item.nextDueDate)) {
+      clean.nextDueDate = item.nextDueDate;
+    }
+  }
+  return clean;
 }
 
 function sanitizeRecurringFromRemote(raw: unknown): RecurringItem[] {
@@ -370,7 +382,9 @@ function sanitizeRecurringFromRemote(raw: unknown): RecurringItem[] {
       !Number.isFinite(r.amount) ||
       r.amount <= 0 ||
       (r.source !== 'online' && r.source !== 'cash') ||
-      (r.cadence !== 'monthly' && r.cadence !== 'weekly') ||
+      (r.cadence !== 'monthly' &&
+        r.cadence !== 'weekly' &&
+        r.cadence !== 'interval') ||
       typeof r.dueDay !== 'number' ||
       !Number.isFinite(r.dueDay) ||
       (r.mode !== 'auto' && r.mode !== 'manual') ||
@@ -380,7 +394,10 @@ function sanitizeRecurringFromRemote(raw: unknown): RecurringItem[] {
     ) {
       continue;
     }
-    items.push({
+    if (r.cadence === 'interval' && !isValidDateKey(r.nextDueDate)) {
+      continue;
+    }
+    const clean: RecurringItem = {
       id: r.id,
       title: r.title.trim(),
       amount: Math.round(r.amount * 100) / 100,
@@ -394,7 +411,75 @@ function sanitizeRecurringFromRemote(raw: unknown): RecurringItem[] {
           ? r.lastDeductedCycle.trim()
           : null,
       createdAt: r.createdAt,
-    });
+    };
+    if (r.cadence === 'interval') {
+      clean.intervalDays = clampIntervalDays(r.intervalDays);
+      clean.nextDueDate = r.nextDueDate as string;
+    }
+    items.push(clean);
+  }
+  return items;
+}
+
+function sanitizeIouForWrite(iou: IouItem): IouItem {
+  const clean: IouItem = {
+    id: iou.id,
+    person: iou.person.trim(),
+    amount: Math.round(iou.amount * 100) / 100,
+    direction: iou.direction,
+    source: iou.source,
+    createdAt: iou.createdAt,
+    settled: Boolean(iou.settled),
+    settledAt:
+      typeof iou.settledAt === 'number' && Number.isFinite(iou.settledAt)
+        ? iou.settledAt
+        : null,
+  };
+  if (typeof iou.note === 'string' && iou.note.trim()) {
+    clean.note = iou.note.trim();
+  }
+  return clean;
+}
+
+function sanitizeIousFromRemote(raw: unknown): IouItem[] {
+  if (!Array.isArray(raw)) return [];
+  const items: IouItem[] = [];
+  for (const rawIou of raw) {
+    if (!rawIou || typeof rawIou !== 'object') continue;
+    const x = rawIou as Record<string, unknown>;
+    if (
+      typeof x.id !== 'string' ||
+      !x.id.trim() ||
+      typeof x.person !== 'string' ||
+      !x.person.trim() ||
+      typeof x.amount !== 'number' ||
+      !Number.isFinite(x.amount) ||
+      x.amount <= 0 ||
+      (x.direction !== 'lent' && x.direction !== 'borrowed') ||
+      (x.source !== 'online' && x.source !== 'cash') ||
+      typeof x.createdAt !== 'number' ||
+      !Number.isFinite(x.createdAt) ||
+      typeof x.settled !== 'boolean'
+    ) {
+      continue;
+    }
+    const clean: IouItem = {
+      id: x.id,
+      person: x.person.trim(),
+      amount: Math.round(x.amount * 100) / 100,
+      direction: x.direction,
+      source: x.source,
+      createdAt: x.createdAt,
+      settled: x.settled,
+      settledAt:
+        typeof x.settledAt === 'number' && Number.isFinite(x.settledAt)
+          ? x.settledAt
+          : null,
+    };
+    if (typeof x.note === 'string' && x.note.trim()) {
+      clean.note = x.note.trim();
+    }
+    items.push(clean);
   }
   return items;
 }
@@ -407,6 +492,7 @@ export function normalizeLedgerForSync(state: LedgerState): LedgerState {
     monthlyBudget: sanitizeMonthlyBudget(state.monthlyBudget),
     buyingGoals: (state.buyingGoals ?? []).map(sanitizeGoalForWrite),
     recurringItems: (state.recurringItems ?? []).map(sanitizeRecurringForWrite),
+    ious: (state.ious ?? []).map(sanitizeIouForWrite),
   };
 }
 
@@ -467,6 +553,7 @@ export async function fetchUserLedger(
       monthlyBudget: sanitizeMonthlyBudget(data?.monthlyBudget),
       buyingGoals: sanitizeGoalsFromRemote(data?.buyingGoals),
       recurringItems: sanitizeRecurringFromRemote(data?.recurringItems),
+      ious: sanitizeIousFromRemote(data?.ious),
     },
     updatedAt,
   };
@@ -490,6 +577,7 @@ export async function saveUserLedger(
       monthlyBudget: clean.monthlyBudget ?? null,
       buyingGoals: clean.buyingGoals ?? [],
       recurringItems: clean.recurringItems ?? [],
+      ious: clean.ious ?? [],
       updatedAt,
     },
     { merge: true }
@@ -522,6 +610,7 @@ export function subscribeUserLedger(
           monthlyBudget: sanitizeMonthlyBudget(data?.monthlyBudget),
           buyingGoals: sanitizeGoalsFromRemote(data?.buyingGoals),
           recurringItems: sanitizeRecurringFromRemote(data?.recurringItems),
+          ious: sanitizeIousFromRemote(data?.ious),
         },
         updatedAt,
         fromCache: snap.metadata.fromCache,

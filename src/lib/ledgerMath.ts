@@ -3,6 +3,8 @@ import type {
   BalanceAdjustMode,
   Balances,
   EntryType,
+  IouDirection,
+  IouItem,
   ItemIconKey,
   LedgerEntry,
   LedgerState,
@@ -301,6 +303,7 @@ export function applyEntriesToState(
   });
 
   return {
+    ...state,
     balances: nextBalances,
     entries: [...addedEntries, ...state.entries],
   };
@@ -337,6 +340,7 @@ export function updateEntryInState(
   nextBalances.cash = Math.round(nextBalances.cash * 100) / 100;
 
   return {
+    ...state,
     balances: nextBalances,
     entries: state.entries.map((e) => {
       if (e.id !== entryId) return e;
@@ -369,6 +373,7 @@ export function deleteEntryFromState(state: LedgerState, entryId: string): Ledge
     Math.round((nextBalances[existing.source] + revertSign * existing.amount) * 100) / 100;
 
   return {
+    ...state,
     balances: nextBalances,
     entries: state.entries.filter((e) => e.id !== entryId),
   };
@@ -408,6 +413,7 @@ export function restoreEntryInState(state: LedgerState, entry: LedgerEntry): Led
     Math.round((nextBalances[entry.source] + applySign * entry.amount) * 100) / 100;
 
   return {
+    ...state,
     balances: nextBalances,
     entries: [entry, ...state.entries].sort((a, b) => b.createdAt - a.createdAt),
   };
@@ -427,5 +433,114 @@ export function computeProjectedBalance(
   return {
     current,
     next: Math.round((current + delta) * 100) / 100,
+  };
+}
+
+export function transferBetweenSourcesInState(
+  state: LedgerState,
+  from: PaymentSource,
+  to: PaymentSource,
+  amount: number
+): LedgerState {
+  if (from === to) return state;
+  const cleanAmount = Math.round(amount * 100) / 100;
+  if (!Number.isFinite(cleanAmount) || cleanAmount <= 0) return state;
+
+  return {
+    ...state,
+    balances: {
+      ...state.balances,
+      [from]: Math.round((state.balances[from] - cleanAmount) * 100) / 100,
+      [to]: Math.round((state.balances[to] + cleanAmount) * 100) / 100,
+    },
+  };
+}
+
+export interface NewIouInput {
+  person: string;
+  amount: number;
+  direction: IouDirection;
+  source: PaymentSource;
+  note?: string;
+  updateBalanceNow: boolean;
+}
+
+export function addIouInState(
+  state: LedgerState,
+  input: NewIouInput,
+  idFactory: () => string,
+  now = Date.now()
+): LedgerState {
+  const cleanPerson = input.person.trim();
+  const cleanAmount = Math.round(input.amount * 100) / 100;
+  if (!cleanPerson || !Number.isFinite(cleanAmount) || cleanAmount <= 0) {
+    return state;
+  }
+
+  const newItem: IouItem = {
+    id: idFactory(),
+    person: cleanPerson,
+    amount: cleanAmount,
+    direction: input.direction,
+    source: input.source,
+    createdAt: now,
+    settled: false,
+    settledAt: null,
+  };
+  if (input.note?.trim()) {
+    newItem.note = input.note.trim();
+  }
+
+  const nextBalances = { ...state.balances };
+  if (input.updateBalanceNow) {
+    const delta = input.direction === 'lent' ? -cleanAmount : cleanAmount;
+    nextBalances[input.source] = Math.round((nextBalances[input.source] + delta) * 100) / 100;
+  }
+
+  return {
+    ...state,
+    balances: nextBalances,
+    ious: [newItem, ...(state.ious ?? [])],
+  };
+}
+
+export function settleIouInState(
+  state: LedgerState,
+  iouId: string,
+  settleSource: PaymentSource,
+  now = Date.now()
+): { nextState: LedgerState; settledItem: IouItem | null } {
+  const list = state.ious ?? [];
+  const target = list.find((item) => item.id === iouId && !item.settled);
+  if (!target) {
+    return { nextState: state, settledItem: null };
+  }
+
+  const delta = target.direction === 'lent' ? target.amount : -target.amount;
+  const nextBalances: Balances = {
+    ...state.balances,
+    [settleSource]: Math.round((state.balances[settleSource] + delta) * 100) / 100,
+  };
+
+  const nextIous = list.map((item) =>
+    item.id === iouId ? { ...item, settled: true, settledAt: now } : item
+  );
+
+  return {
+    nextState: {
+      ...state,
+      balances: nextBalances,
+      ious: nextIous,
+    },
+    settledItem: target,
+  };
+}
+
+export function deleteIouInState(state: LedgerState, iouId: string): LedgerState {
+  const list = state.ious ?? [];
+  if (!list.some((item) => item.id === iouId)) return state;
+  return {
+    ...state,
+    ious: list.filter((item) => item.id !== iouId),
   };
 }

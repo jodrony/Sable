@@ -81,7 +81,7 @@ export interface Balances {
   groww: number;
 }
 
-export type RecurringCadence = 'monthly' | 'weekly';
+export type RecurringCadence = 'monthly' | 'weekly' | 'interval';
 
 export type RecurringMode = 'auto' | 'manual';
 
@@ -93,11 +93,29 @@ export interface RecurringItem {
   cadence: RecurringCadence;
   /** 1-31 for monthly, 0-6 (Sun-Sat) for weekly */
   dueDay: number;
+  /** Positive integer 1-365 when cadence === 'interval' */
+  intervalDays?: number | null;
+  /** Local calendar date 'YYYY-MM-DD' when cadence === 'interval' */
+  nextDueDate?: string | null;
   mode: RecurringMode;
   paused: boolean;
-  /** Cycle identifier e.g. '2026-12' (monthly) or '2026-W51' (weekly) */
+  /** Cycle identifier e.g. '2026-12' (monthly), '2026-W51' (weekly), or '2026-12-14' (interval) */
   lastDeductedCycle?: string | null;
   createdAt: number;
+}
+
+export type IouDirection = 'lent' | 'borrowed';
+
+export interface IouItem {
+  id: string;
+  person: string;
+  amount: number;
+  direction: IouDirection;
+  source: PaymentSource;
+  note?: string;
+  createdAt: number;
+  settled: boolean;
+  settledAt?: number | null;
 }
 
 export interface LedgerState {
@@ -107,6 +125,7 @@ export interface LedgerState {
   monthlyBudget?: number | null;
   buyingGoals?: BuyingGoal[];
   recurringItems?: RecurringItem[];
+  ious?: IouItem[];
 }
 
 export interface ParsedNoteItem {

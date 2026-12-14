@@ -1,13 +1,16 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { CalendarClock, Check, Pause, Pencil, Play, Plus, Trash2, X } from 'lucide-react';
-import { formatINR } from '../lib/format';
+import { formatINR, toDateKey } from '../lib/format';
 import { TAB_SPRING, TAP_SPRING } from '../lib/motion';
 import {
+  addDaysToDateKey,
   clampDueDay,
+  clampIntervalDays,
   formatRecurringSchedule,
   isRecurringItemDue,
   isRecurringItemPaidForCycle,
+  isValidDateKey,
   WEEKDAY_PILLS,
 } from '../lib/recurring';
 import {
@@ -36,6 +39,8 @@ interface RecurringSheetProps {
     source: PaymentSource;
     cadence: RecurringCadence;
     dueDay: number;
+    intervalDays?: number;
+    nextDueDate?: string;
     mode: RecurringMode;
   }) => void;
   onUpdate: (
@@ -46,6 +51,8 @@ interface RecurringSheetProps {
       source: PaymentSource;
       cadence: RecurringCadence;
       dueDay: number;
+      intervalDays?: number;
+      nextDueDate?: string;
       mode: RecurringMode;
     }
   ) => void;
@@ -55,6 +62,8 @@ interface RecurringSheetProps {
 }
 
 type FormMode = { kind: 'create' } | { kind: 'edit'; id: string } | null;
+
+const INTERVAL_PRESETS = [28, 30, 84] as const;
 
 export function RecurringSheet({
   open,
@@ -73,22 +82,31 @@ export function RecurringSheet({
   const [cadence, setCadence] = useState<RecurringCadence>('monthly');
   const [dueDayText, setDueDayText] = useState(() => String(new Date().getDate()));
   const [weeklyDay, setWeeklyDay] = useState<number>(() => new Date().getDay());
+  const [intervalDaysText, setIntervalDaysText] = useState('28');
+  const [nextDueDate, setNextDueDate] = useState(() =>
+    addDaysToDateKey(toDateKey(new Date()), 28)
+  );
   const [mode, setMode] = useState<RecurringMode>('manual');
 
   useEffect(() => {
     if (!open) {
+      const today = new Date();
+      const todayStr = toDateKey(today);
       setFormMode(null);
       setTitle('');
       setAmountText('');
       setSource('online');
       setCadence('monthly');
-      setDueDayText(String(new Date().getDate()));
-      setWeeklyDay(new Date().getDay());
+      setDueDayText(String(today.getDate()));
+      setWeeklyDay(today.getDay());
+      setIntervalDaysText('28');
+      setNextDueDate(addDaysToDateKey(todayStr, 28));
       setMode('manual');
     }
   }, [open]);
 
   const now = useMemo(() => new Date(), [open, recurringItems]);
+  const todayKey = useMemo(() => toDateKey(now), [now]);
 
   const dueCount = useMemo(
     () => recurringItems.filter((item) => isRecurringItemDue(item, now)).length,
@@ -102,8 +120,15 @@ export function RecurringSheet({
     cadence === 'weekly'
       ? clampDueDay('weekly', weeklyDay)
       : clampDueDay('monthly', Number.isFinite(parsedMonthlyDay) ? parsedMonthlyDay : 1);
+  const parsedInterval = parseInt(intervalDaysText, 10);
+  const effectiveIntervalDays = clampIntervalDays(
+    Number.isFinite(parsedInterval) ? parsedInterval : 28
+  );
   const canSave =
-    cleanTitle.length > 0 && Number.isFinite(parsedAmount) && parsedAmount > 0;
+    cleanTitle.length > 0 &&
+    Number.isFinite(parsedAmount) &&
+    parsedAmount > 0 &&
+    (cadence !== 'interval' || isValidDateKey(nextDueDate));
 
   const openCreateForm = () => {
     hapticSnap();
@@ -112,28 +137,47 @@ export function RecurringSheet({
       return;
     }
     const today = new Date();
+    const todayStr = toDateKey(today);
     setTitle('');
     setAmountText('');
     setSource('online');
     setCadence('monthly');
     setDueDayText(String(today.getDate()));
     setWeeklyDay(today.getDay());
+    setIntervalDaysText('28');
+    setNextDueDate(addDaysToDateKey(todayStr, 28));
     setMode('manual');
     setFormMode({ kind: 'create' });
   };
 
   const openEditForm = (item: RecurringItem) => {
     hapticSnap();
+    const today = new Date();
+    const todayStr = toDateKey(today);
     setTitle(item.title);
     setAmountText(String(item.amount));
     setSource(item.source);
     setCadence(item.cadence);
     if (item.cadence === 'weekly') {
       setWeeklyDay(clampDueDay('weekly', item.dueDay));
-      setDueDayText(String(new Date().getDate()));
+      setDueDayText(String(today.getDate()));
+      setIntervalDaysText('28');
+      setNextDueDate(addDaysToDateKey(todayStr, 28));
+    } else if (item.cadence === 'interval') {
+      const days = clampIntervalDays(item.intervalDays);
+      setIntervalDaysText(String(days));
+      setNextDueDate(
+        isValidDateKey(item.nextDueDate)
+          ? item.nextDueDate
+          : addDaysToDateKey(todayStr, days)
+      );
+      setDueDayText(String(today.getDate()));
+      setWeeklyDay(today.getDay());
     } else {
       setDueDayText(String(clampDueDay('monthly', item.dueDay)));
-      setWeeklyDay(new Date().getDay());
+      setWeeklyDay(today.getDay());
+      setIntervalDaysText('28');
+      setNextDueDate(addDaysToDateKey(todayStr, 28));
     }
     setMode(item.mode);
     setFormMode({ kind: 'edit', id: item.id });
@@ -151,6 +195,9 @@ export function RecurringSheet({
       source,
       cadence,
       dueDay: effectiveDueDay,
+      ...(cadence === 'interval'
+        ? { intervalDays: effectiveIntervalDays, nextDueDate }
+        : {}),
       mode,
     };
     if (formMode?.kind === 'edit') {
@@ -222,7 +269,7 @@ export function RecurringSheet({
                     type="text"
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
-                    placeholder="Tuition, Broadband..."
+                    placeholder="Tuition, Jio 28d..."
                     aria-label="Bill title"
                     className="col-span-3 min-h-[42px] rounded-xl border border-white/[0.1] bg-white/[0.04] px-3 text-[14px] text-[#F4F4F5] placeholder:text-[#8E8E93]/55 focus:outline-none"
                   />
@@ -239,36 +286,36 @@ export function RecurringSheet({
                   />
                 </div>
 
-                <div className="grid grid-cols-2 gap-2">
-                  <GlassSegmented<PaymentSource>
-                    ariaLabel="Payment source"
-                    layoutId="recurringSourcePill"
-                    size="sm"
-                    value={source}
-                    onChange={(next) => {
-                      hapticSnap();
-                      setSource(next);
-                    }}
-                    options={[
-                      { value: 'online', label: 'Online' },
-                      { value: 'cash', label: 'Cash' },
-                    ]}
-                  />
-                  <GlassSegmented<RecurringCadence>
-                    ariaLabel="Billing cadence"
-                    layoutId="recurringCadencePill"
-                    size="sm"
-                    value={cadence}
-                    onChange={(next) => {
-                      hapticSnap();
-                      setCadence(next);
-                    }}
-                    options={[
-                      { value: 'monthly', label: 'Monthly' },
-                      { value: 'weekly', label: 'Weekly' },
-                    ]}
-                  />
-                </div>
+                <GlassSegmented<PaymentSource>
+                  ariaLabel="Payment source"
+                  layoutId="recurringSourcePill"
+                  size="sm"
+                  value={source}
+                  onChange={(next) => {
+                    hapticSnap();
+                    setSource(next);
+                  }}
+                  options={[
+                    { value: 'online', label: 'Online' },
+                    { value: 'cash', label: 'Cash' },
+                  ]}
+                />
+
+                <GlassSegmented<RecurringCadence>
+                  ariaLabel="Billing cadence"
+                  layoutId="recurringCadencePill"
+                  size="sm"
+                  value={cadence}
+                  onChange={(next) => {
+                    hapticSnap();
+                    setCadence(next);
+                  }}
+                  options={[
+                    { value: 'monthly', label: 'Monthly' },
+                    { value: 'weekly', label: 'Weekly' },
+                    { value: 'interval', label: 'Every X Days' },
+                  ]}
+                />
 
                 {cadence === 'monthly' ? (
                   <div className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 py-2">
@@ -287,7 +334,7 @@ export function RecurringSheet({
                       className="w-16 rounded-lg border border-white/[0.1] bg-white/[0.05] px-2.5 py-1.5 text-center text-[13.5px] font-semibold tabular-nums text-[#F4F4F5] focus:outline-none"
                     />
                   </div>
-                ) : (
+                ) : cadence === 'weekly' ? (
                   <div className="flex flex-col gap-1.5">
                     <span className="px-0.5 text-[11.5px] font-medium text-[#8E8E93]">
                       Due weekday
@@ -316,6 +363,80 @@ export function RecurringSheet({
                           </button>
                         );
                       })}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex flex-col gap-2.5 rounded-xl border border-white/[0.08] bg-white/[0.03] p-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5">
+                        {INTERVAL_PRESETS.map((preset) => {
+                          const isSelected = effectiveIntervalDays === preset;
+                          return (
+                            <button
+                              key={preset}
+                              type="button"
+                              onClick={() => {
+                                hapticTick();
+                                setIntervalDaysText(String(preset));
+                                if (formMode.kind === 'create') {
+                                  setNextDueDate(addDaysToDateKey(todayKey, preset));
+                                }
+                              }}
+                              className={`min-h-[30px] rounded-full border px-2.5 text-[11.5px] font-semibold tabular-nums transition-colors ${
+                                isSelected
+                                  ? 'border-[var(--accent-border)] bg-[var(--accent-surface)] text-[var(--accent)]'
+                                  : 'border-white/[0.08] bg-white/[0.03] text-[#8E8E93] hover:text-[#F4F4F5]'
+                              }`}
+                            >
+                              {preset}d
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[11.5px] text-[#8E8E93]">Days</span>
+                        <input
+                          type="number"
+                          inputMode="numeric"
+                          min={1}
+                          max={365}
+                          value={intervalDaysText}
+                          onChange={(e) => setIntervalDaysText(e.target.value)}
+                          onBlur={() => setIntervalDaysText(String(effectiveIntervalDays))}
+                          aria-label="Repeat every X days"
+                          className="w-16 rounded-lg border border-white/[0.1] bg-white/[0.05] px-2 py-1 text-center text-[13px] font-semibold tabular-nums text-[#F4F4F5] focus:outline-none"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 border-t border-white/[0.06] pt-2.5">
+                      <span className="text-[12px] font-medium text-[#8E8E93]">
+                        Next due date
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            hapticTick();
+                            setNextDueDate(todayKey);
+                          }}
+                          className={`rounded-lg border px-2 py-1 text-[11px] font-medium transition-colors ${
+                            nextDueDate === todayKey
+                              ? 'border-[var(--accent-border)] bg-[var(--accent-surface)] text-[var(--accent)]'
+                              : 'border-white/[0.08] bg-white/[0.04] text-[#8E8E93] hover:text-[#F4F4F5]'
+                          }`}
+                        >
+                          Today
+                        </button>
+                        <input
+                          type="date"
+                          value={nextDueDate}
+                          onChange={(e) => setNextDueDate(e.target.value)}
+                          aria-label="Next due date"
+                          className="rounded-lg border border-white/[0.1] bg-white/[0.05] px-2 py-1 text-[12px] tabular-nums text-[#F4F4F5] focus:outline-none"
+                        />
+                      </div>
                     </div>
                   </div>
                 )}
@@ -386,17 +507,18 @@ export function RecurringSheet({
                       </div>
 
                       <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11.5px] tabular-nums text-[#8E8E93]">
-                        <span>{formatRecurringSchedule(item.cadence, item.dueDay)}</span>
+                        <span>
+                          {formatRecurringSchedule(item.cadence, item.dueDay, {
+                            intervalDays: item.intervalDays,
+                            nextDueDate: item.nextDueDate,
+                            todayKey,
+                          })}
+                        </span>
                         <span aria-hidden="true">·</span>
                         <span>{item.mode === 'auto' ? 'Auto' : 'Manual'}</span>
                         {item.paused ? (
                           <span className="rounded-full border border-white/[0.1] bg-white/[0.05] px-1.5 py-[1px] text-[10px] font-medium text-[#8E8E93]">
                             Paused
-                          </span>
-                        ) : isPaid ? (
-                          <span className="inline-flex items-center gap-0.5 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-1.5 py-[1px] text-[10px] font-medium text-emerald-400">
-                            <Check aria-hidden="true" className="h-2.5 w-2.5" />
-                            Paid
                           </span>
                         ) : isDue ? (
                           <span
@@ -408,6 +530,11 @@ export function RecurringSheet({
                             className="rounded-full border px-1.5 py-[1px] text-[10px] font-semibold"
                           >
                             Due
+                          </span>
+                        ) : isPaid ? (
+                          <span className="inline-flex items-center gap-0.5 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-1.5 py-[1px] text-[10px] font-medium text-emerald-400">
+                            <Check aria-hidden="true" className="h-2.5 w-2.5" />
+                            Paid
                           </span>
                         ) : null}
                       </div>
@@ -425,7 +552,7 @@ export function RecurringSheet({
 
                   <div className="mt-3 flex items-center justify-between gap-2 border-t border-white/[0.06] pt-2.5">
                     <div>
-                      {item.mode === 'manual' && !item.paused && !isPaid ? (
+                      {item.mode === 'manual' && !item.paused && (isDue || !isPaid) ? (
                         <motion.button
                           type="button"
                           whileTap={{ scale: 0.95 }}
@@ -450,7 +577,7 @@ export function RecurringSheet({
                             : isPaid
                               ? 'Logged this cycle'
                               : item.mode === 'auto'
-                                ? 'Auto-deducts on due day'
+                                ? 'Auto-deducts when due'
                                 : ''}
                         </span>
                       )}
@@ -513,7 +640,7 @@ export function RecurringSheet({
             <CalendarClock aria-hidden="true" className="mb-2.5 h-5 w-5 text-[#8E8E93]/75" />
             <p className="text-[14px] font-medium text-[#F4F4F5]/85">No recurring bills yet</p>
             <p className="mt-1 text-[12px] text-[#8E8E93]">
-              Track tuition, broadband, or subscriptions in one place.
+              Track tuition, broadband, or 28-day recharges in one place.
             </p>
           </div>
         )}
