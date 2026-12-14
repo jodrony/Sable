@@ -1,9 +1,10 @@
 import { useEffect } from 'react';
+import { Capacitor } from '@capacitor/core';
 import { motion } from 'motion/react';
-import { ChevronLeft, ExternalLink } from 'lucide-react';
+import { ChevronLeft, Download, ExternalLink, Globe } from 'lucide-react';
 import pkg from '../../package.json';
 import { TAB_SPRING, TAP_SPRING } from '../lib/motion';
-import { hapticSnap } from '../utils/haptics';
+import { hapticSnap, hapticTick } from '../utils/haptics';
 
 interface AboutSableViewProps {
   open: boolean;
@@ -11,6 +12,8 @@ interface AboutSableViewProps {
 }
 
 export function AboutSableView({ open, onClose }: AboutSableViewProps) {
+  const isNative = Capacitor.isNativePlatform();
+
   useEffect(() => {
     if (!open) return;
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -74,18 +77,44 @@ export function AboutSableView({ open, onClose }: AboutSableViewProps) {
         <section className="mt-7 flex flex-col gap-2.5" aria-label="Project">
           <h2 className="px-1 text-[13px] font-medium text-[#8E8E93]">Project</h2>
           <div className="obsidian-surface divide-y divide-white/[0.06] rounded-[20px] px-2 py-1">
-            <a
-              href="https://sable-tan.vercel.app"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex min-h-[52px] items-center justify-between gap-3 rounded-2xl px-3.5 text-[14.5px] font-medium text-[#F4F4F5]/92 transition-colors hover:bg-white/[0.04]"
-            >
-              <span>Website</span>
-              <span className="inline-flex items-center gap-1.5 text-[12.5px] text-[#8E8E93]">
-                <span>sable-tan.vercel.app</span>
-                <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />
-              </span>
-            </a>
+            {!isNative ? (
+              <div className="px-2 py-2.5">
+                <a
+                  href="https://github.com/jodrony/Sable/releases/latest/download/SABLE-latest.apk"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => hapticTick()}
+                  className="accent-btn flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[14px] px-4 text-[14px] font-semibold transition-all active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+                >
+                  <Download aria-hidden="true" className="h-4 w-4 shrink-0" />
+                  <span>Download Android App (APK)</span>
+                </a>
+              </div>
+            ) : (
+              <div className="flex flex-col gap-1.5 px-2 py-2.5">
+                <a
+                  href="https://sable-tan.vercel.app/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => hapticTick()}
+                  className="accent-btn flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[14px] px-4 text-[14px] font-semibold transition-all active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+                >
+                  <Globe aria-hidden="true" className="h-4 w-4 shrink-0" />
+                  <span>Open Web Version</span>
+                  <ExternalLink aria-hidden="true" className="h-3.5 w-3.5 shrink-0 opacity-80" />
+                </a>
+                <a
+                  href="https://github.com/jodrony/Sable/releases/latest"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => hapticTick()}
+                  className="flex min-h-[36px] items-center justify-center gap-1.5 rounded-xl px-3 text-[12.5px] font-medium text-[#8E8E93] transition-colors hover:bg-white/[0.04] hover:text-[#F4F4F5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+                >
+                  <span>Check for Updates</span>
+                  <ExternalLink aria-hidden="true" className="h-3 w-3 opacity-80" />
+                </a>
+              </div>
+            )}
             <a
               href="https://github.com/jodrony/Sable"
               target="_blank"

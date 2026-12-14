@@ -76,12 +76,14 @@ jobs:
               -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
               -Pandroid.injected.signing.key.password="$ANDROID_KEY_PASSWORD"
             cp app/build/outputs/apk/release/*.apk "../apk-output/SABLE-v${VERSION}.apk"
+            cp "../apk-output/SABLE-v${VERSION}.apk" "../apk-output/SABLE-latest.apk"
             echo "signed=true" >> "$GITHUB_OUTPUT"
           else
             cd android
             ./gradlew assembleDebug
             keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android -keypass android || true
             cp app/build/outputs/apk/debug/*.apk "../apk-output/SABLE-v${VERSION}.apk"
+            cp "../apk-output/SABLE-v${VERSION}.apk" "../apk-output/SABLE-latest.apk"
             echo "signed=false" >> "$GITHUB_OUTPUT"
           fi
 
@@ -97,5 +99,7 @@ jobs:
         with:
           tag_name: v${{ steps.app_version.outputs.version }}
           name: SABLE v${{ steps.app_version.outputs.version }}
-          files: apk-output/SABLE-v${{ steps.app_version.outputs.version }}.apk
+          files: |
+            apk-output/SABLE-v${{ steps.app_version.outputs.version }}.apk
+            apk-output/SABLE-latest.apk
           generate_release_notes: true
