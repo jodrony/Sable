@@ -81,8 +81,6 @@ export function AboutSableView({ open, onClose }: AboutSableViewProps) {
               <div className="px-2 py-2.5">
                 <a
                   href="https://github.com/jodrony/Sable/releases/latest/download/SABLE-latest.apk"
-                  target="_blank"
-                  rel="noopener noreferrer"
                   onClick={() => hapticTick()}
                   className="accent-btn flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[14px] px-4 text-[14px] font-semibold transition-all active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
                 >
