@@ -200,8 +200,9 @@ export function buildAtmosphereBackground(
 
   const { base, wash } = stage.dark;
   return [
-    `radial-gradient(ellipse 115% 66% at 50% -10%, ${hexToRgba(wash, 0.72)} 0%, ${hexToRgba(base, 0.45)} 46%, rgba(7, 7, 9, 0) 84%)`,
-    `linear-gradient(180deg, ${base} 0%, #09090C 56%, #070709 100%)`,
+    `radial-gradient(ellipse 120% 72% at 50% -8%, ${hexToRgba(wash, 0.94)} 0%, ${hexToRgba(wash, 0.42)} 48%, rgba(7, 7, 9, 0) 84%)`,
+    `radial-gradient(ellipse 88% 58% at 90% 96%, ${hexToRgba(wash, 0.45)} 0%, rgba(7, 7, 9, 0) 76%)`,
+    `linear-gradient(180deg, ${wash} 0%, ${base} 52%, #0D0E12 100%)`,
   ].join(', ');
 }
 
@@ -224,9 +225,9 @@ export const PRESET_GRADIENTS: Record<GradientId, PresetGradient> = {
     label: 'Aurora Mineral',
     dark: {
       background: [
-        'radial-gradient(ellipse 78% 64% at 8% 6%, rgba(28, 128, 118, 0.52) 0%, rgba(28, 128, 118, 0) 68%)',
-        'radial-gradient(ellipse 76% 62% at 92% 94%, rgba(196, 158, 108, 0.36) 0%, rgba(196, 158, 108, 0) 68%)',
-        'linear-gradient(145deg, #0E2929 0%, #101A19 48%, #221D15 100%)',
+        'radial-gradient(ellipse 92% 74% at 8% 4%, rgba(34, 144, 132, 0.54) 0%, rgba(34, 144, 132, 0) 72%)',
+        'radial-gradient(ellipse 90% 72% at 92% 96%, rgba(196, 158, 108, 0.40) 0%, rgba(196, 158, 108, 0) 72%)',
+        'linear-gradient(145deg, #113232 0%, #142220 48%, #282218 100%)',
       ].join(', '),
       swatch: ['#1E5F5A', '#9FD6C2'],
       accentTokens: {
@@ -258,9 +259,9 @@ export const PRESET_GRADIENTS: Record<GradientId, PresetGradient> = {
     label: 'Solstice Clay',
     dark: {
       background: [
-        'radial-gradient(ellipse 78% 64% at 8% 6%, rgba(152, 68, 108, 0.46) 0%, rgba(152, 68, 108, 0) 68%)',
-        'radial-gradient(ellipse 76% 62% at 92% 94%, rgba(208, 110, 58, 0.44) 0%, rgba(208, 110, 58, 0) 68%)',
-        'linear-gradient(145deg, #27131D 0%, #1B1211 48%, #2C1810 100%)',
+        'radial-gradient(ellipse 92% 74% at 8% 4%, rgba(164, 74, 116, 0.50) 0%, rgba(164, 74, 116, 0) 72%)',
+        'radial-gradient(ellipse 90% 72% at 92% 96%, rgba(214, 116, 62, 0.48) 0%, rgba(214, 116, 62, 0) 72%)',
+        'linear-gradient(145deg, #2E1622 0%, #221515 48%, #341D13 100%)',
       ].join(', '),
       swatch: ['#74334F', '#E6BD82'],
       accentTokens: {
@@ -292,9 +293,9 @@ export const PRESET_GRADIENTS: Record<GradientId, PresetGradient> = {
     label: 'Nordic Dusk',
     dark: {
       background: [
-        'radial-gradient(ellipse 78% 64% at 8% 6%, rgba(64, 98, 178, 0.48) 0%, rgba(64, 98, 178, 0) 68%)',
-        'radial-gradient(ellipse 76% 62% at 92% 94%, rgba(72, 154, 184, 0.38) 0%, rgba(72, 154, 184, 0) 68%)',
-        'linear-gradient(145deg, #101A36 0%, #101622 48%, #102530 100%)',
+        'radial-gradient(ellipse 92% 74% at 8% 4%, rgba(72, 108, 190, 0.52) 0%, rgba(72, 108, 190, 0) 72%)',
+        'radial-gradient(ellipse 90% 72% at 92% 96%, rgba(78, 162, 194, 0.42) 0%, rgba(78, 162, 194, 0) 72%)',
+        'linear-gradient(145deg, #142042 0%, #141C2B 48%, #132C39 100%)',
       ].join(', '),
       swatch: ['#2F4E90', '#E2D6C2'],
       accentTokens: {
@@ -326,9 +327,9 @@ export const PRESET_GRADIENTS: Record<GradientId, PresetGradient> = {
     label: 'Sage & Ochre',
     dark: {
       background: [
-        'radial-gradient(ellipse 78% 64% at 8% 6%, rgba(86, 138, 92, 0.46) 0%, rgba(86, 138, 92, 0) 68%)',
-        'radial-gradient(ellipse 76% 62% at 92% 94%, rgba(188, 146, 68, 0.40) 0%, rgba(188, 146, 68, 0) 68%)',
-        'linear-gradient(145deg, #142417 0%, #151912 48%, #282112 100%)',
+        'radial-gradient(ellipse 92% 74% at 8% 4%, rgba(92, 148, 98, 0.50) 0%, rgba(92, 148, 98, 0) 72%)',
+        'radial-gradient(ellipse 90% 72% at 92% 96%, rgba(196, 152, 74, 0.44) 0%, rgba(196, 152, 74, 0) 72%)',
+        'linear-gradient(145deg, #182B1C 0%, #1A1F16 48%, #302816 100%)',
       ].join(', '),
       swatch: ['#3B6440', '#E0C284'],
       accentTokens: {
@@ -360,9 +361,9 @@ export const PRESET_GRADIENTS: Record<GradientId, PresetGradient> = {
     label: 'Velvet Graphite',
     dark: {
       background: [
-        'radial-gradient(ellipse 78% 64% at 8% 6%, rgba(156, 84, 114, 0.42) 0%, rgba(156, 84, 114, 0) 68%)',
-        'radial-gradient(ellipse 76% 62% at 92% 94%, rgba(178, 122, 82, 0.40) 0%, rgba(178, 122, 82, 0) 68%)',
-        'linear-gradient(145deg, #21151B 0%, #151213 48%, #261B15 100%)',
+        'radial-gradient(ellipse 92% 74% at 8% 4%, rgba(164, 90, 122, 0.46) 0%, rgba(164, 90, 122, 0) 72%)',
+        'radial-gradient(ellipse 90% 72% at 92% 96%, rgba(186, 128, 88, 0.44) 0%, rgba(186, 128, 88, 0) 72%)',
+        'linear-gradient(145deg, #291A21 0%, #1A1618 48%, #2E211A 100%)',
       ].join(', '),
       swatch: ['#613245', '#DFACBA'],
       accentTokens: {

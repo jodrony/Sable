@@ -710,7 +710,7 @@ function AppShell() {
   };
 
   return (
-    <div className="relative min-h-[100dvh] h-auto w-full overflow-visible touch-pan-y text-[#F4F4F5]">
+    <div className="relative min-h-[100dvh] h-auto w-full bg-transparent overflow-visible touch-pan-y text-[#F4F4F5]">
       <AmbientGlow activeTab={onboarded ? activeTab : 'today'} />
 
       <AnimatePresence mode="wait" initial={false}>
@@ -721,7 +721,7 @@ function AppShell() {
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: -22 }}
             transition={TAB_SPRING}
-            className="transform-gpu will-change-transform relative z-10 flex min-h-[100dvh] w-full flex-col"
+            className="transform-gpu will-change-transform relative z-[1] flex min-h-[100dvh] w-full flex-col bg-transparent"
           >
             <WelcomeFlow onComplete={handleWelcomeComplete} />
           </motion.div>
@@ -732,7 +732,7 @@ function AppShell() {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={TAB_SPRING}
-            className="relative z-10 h-auto w-full overflow-visible touch-pan-y"
+            className="relative z-[1] h-auto w-full bg-transparent overflow-visible touch-pan-y"
           >
             <motion.main
               ref={scrollContainerRef}
@@ -740,7 +740,7 @@ function AppShell() {
                 opacity: hasOpenSheet || aboutOpen ? 0.55 : 1,
               }}
               transition={SHEET_SPRING}
-              className="relative z-10 mx-auto h-auto w-full max-w-[430px] overflow-visible touch-pan-y px-6 pb-32"
+              className="relative z-[1] mx-auto h-auto w-full max-w-[430px] bg-transparent overflow-visible touch-pan-y px-6 pb-32"
             >
               <div className="grid min-h-[100dvh] h-auto grid-cols-1 grid-rows-1 overflow-visible touch-pan-y">
                 <AnimatePresence initial={false} custom={tabDirection}>
