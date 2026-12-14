@@ -18,12 +18,15 @@ export interface PinnedItem {
 
 export type BuyingGoalStatus = 'active' | 'bought';
 
+export type BuyingGoalPriority = 'essential' | 'planned' | 'wishlist';
+
 export interface BuyingGoal {
   id: string;
   title: string;
   targetAmount: number;
   savedAmount: number;
   note?: string;
+  priority?: BuyingGoalPriority;
   status: BuyingGoalStatus;
   createdAt: number;
   boughtAt?: number | null;

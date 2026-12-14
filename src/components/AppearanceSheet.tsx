@@ -53,8 +53,8 @@ const MOTION_OPTIONS: {
   title: string;
   recommended?: boolean;
 }[] = [
-  { value: 'fluid', title: 'Fluid Mode', recommended: true },
-  { value: 'reduced', title: 'Reduced Motion' },
+  { value: 'fluid', title: 'Fluid Mode' },
+  { value: 'reduced', title: 'Reduced Motion', recommended: true },
   { value: 'off', title: 'Motion Off' },
 ];
 

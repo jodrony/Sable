@@ -34,7 +34,7 @@ export function AmbientGlow({ activeTab }: AmbientGlowProps) {
       {/* Base tonal canvas */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-0 z-0"
+        className="pointer-events-none fixed inset-0 -z-10"
         style={{
           backgroundImage: isSurfaceCustom
             ? canvasAtmosphere
@@ -49,7 +49,7 @@ export function AmbientGlow({ activeTab }: AmbientGlowProps) {
         aria-hidden="true"
         data-surface={prefs.surfaceStyle}
         data-ambient-stage={prefs.surfaceStyle === 'atmosphere' ? atmosphereStage.id : undefined}
-        className="ambient-life-layer pointer-events-none fixed inset-0 z-0"
+        className="ambient-life-layer pointer-events-none fixed inset-0 -z-10"
         style={
           {
             '--sable-ambient-glow': isSurfaceCustom
@@ -74,7 +74,7 @@ export function AmbientGlow({ activeTab }: AmbientGlowProps) {
             initial={false}
             animate={{ opacity: activeTab === tab ? 0.45 : 0 }}
             transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-            className="transform-gpu will-change-opacity pointer-events-none fixed inset-0 z-0"
+            className="transform-gpu will-change-opacity pointer-events-none fixed inset-0 -z-10"
             style={{ backgroundImage: getSolidTabGradient(tab) }}
           />
         ))}
@@ -82,7 +82,7 @@ export function AmbientGlow({ activeTab }: AmbientGlowProps) {
       {/* Faded radial-masked architectural micro dot-grid */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-0 z-[1]"
+        className="pointer-events-none fixed inset-0 -z-10"
         style={{
           backgroundImage: isLight
             ? 'radial-gradient(circle, rgba(20, 20, 22, 0.055) 1px, transparent 1px)'

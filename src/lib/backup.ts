@@ -251,6 +251,13 @@ export function parseAndValidateBackup(rawJson: string): BackupValidationResult 
       if (typeof g.note === 'string' && g.note.trim()) {
         cleanGoal.note = g.note.trim();
       }
+      if (
+        g.priority === 'essential' ||
+        g.priority === 'planned' ||
+        g.priority === 'wishlist'
+      ) {
+        cleanGoal.priority = g.priority;
+      }
       if (typeof g.boughtAt === 'number' && Number.isFinite(g.boughtAt)) {
         cleanGoal.boughtAt = g.boughtAt;
       } else if (g.boughtAt === null) {

@@ -49,15 +49,19 @@
 
 @layer base {
   html,
-  body,
-  #root {
-    height: 100%;
-    overflow: hidden;
+  body {
+    min-height: 100%;
+    overflow-y: auto;
+    overflow-x: clip;
     background-color: var(--bg-canvas);
     color: var(--text-primary);
     font-family: var(--font-sans);
     overscroll-behavior-y: none;
     -webkit-tap-highlight-color: transparent;
+  }
+
+  #root {
+    min-height: 100dvh;
   }
 
   input[type="number"]::-webkit-inner-spin-button,
@@ -350,4 +354,135 @@ select:focus {
 
 [data-theme="light"][data-surface="gradient"] .dock-scrim {
   background: linear-gradient(to top, rgba(245, 243, 238, 0.42) 0%, transparent 100%) !important;
+}
+
+/* Calendar contrast & date hierarchy (Dark + Light WCAG AA sharp) */
+.calendar-cell-0 {
+  color: rgba(142, 142, 147, 0.75);
+}
+.calendar-cell-0:hover {
+  background-color: rgba(255, 255, 255, 0.05);
+}
+.calendar-cell-1 {
+  color: rgba(244, 244, 245, 0.78);
+  background-color: rgba(255, 255, 255, 0.04);
+}
+.calendar-cell-2 {
+  color: rgba(244, 244, 245, 0.86);
+  background-color: rgba(255, 255, 255, 0.065);
+}
+.calendar-cell-3 {
+  color: rgba(244, 244, 245, 0.94);
+  background-color: rgba(255, 255, 255, 0.095);
+}
+.calendar-cell-4 {
+  color: #f4f4f5;
+  font-weight: 600;
+  background-color: rgba(255, 255, 255, 0.13);
+}
+.calendar-cell-future {
+  color: rgba(142, 142, 147, 0.55);
+  opacity: 0.42;
+}
+
+.calendar-dot-0 {
+  opacity: 0;
+}
+.calendar-dot-1 {
+  background-color: rgba(244, 244, 245, 0.3);
+}
+.calendar-dot-2 {
+  background-color: rgba(244, 244, 245, 0.52);
+}
+.calendar-dot-3 {
+  background-color: rgba(244, 244, 245, 0.75);
+}
+.calendar-dot-4 {
+  background-color: rgba(244, 244, 245, 0.94);
+}
+
+[data-theme="light"] .calendar-cell-0 {
+  color: rgba(20, 20, 22, 0.75);
+}
+[data-theme="light"] .calendar-cell-0:hover {
+  background-color: rgba(20, 20, 22, 0.05);
+}
+[data-theme="light"] .calendar-cell-1 {
+  color: #141416;
+  background-color: rgba(20, 20, 22, 0.045);
+}
+[data-theme="light"] .calendar-cell-2 {
+  color: #141416;
+  background-color: rgba(20, 20, 22, 0.08);
+}
+[data-theme="light"] .calendar-cell-3 {
+  color: #141416;
+  background-color: rgba(20, 20, 22, 0.115);
+}
+[data-theme="light"] .calendar-cell-4 {
+  color: #141416;
+  font-weight: 600;
+  background-color: rgba(20, 20, 22, 0.16);
+}
+[data-theme="light"] .calendar-cell-future {
+  color: rgba(87, 87, 95, 0.65);
+  opacity: 0.4;
+}
+
+[data-theme="light"] .calendar-dot-1 {
+  background-color: rgba(20, 20, 22, 0.36);
+}
+[data-theme="light"] .calendar-dot-2 {
+  background-color: rgba(20, 20, 22, 0.56);
+}
+[data-theme="light"] .calendar-dot-3 {
+  background-color: rgba(20, 20, 22, 0.78);
+}
+[data-theme="light"] .calendar-dot-4 {
+  background-color: rgba(20, 20, 22, 0.95);
+}
+
+.calendar-cell-today {
+  background-color: var(--accent) !important;
+  color: var(--accent-contrast) !important;
+  font-weight: 700 !important;
+  box-shadow: 0 2px 12px var(--accent-surface);
+}
+
+.calendar-cell-today .calendar-dot-active {
+  background-color: var(--accent-contrast) !important;
+  opacity: 0.92 !important;
+}
+
+/* Buying Goals minimalist mineral priority badges */
+.goal-badge-essential {
+  border-color: rgba(217, 119, 87, 0.38);
+  background-color: rgba(217, 119, 87, 0.14);
+  color: #e6957a;
+}
+.goal-badge-planned {
+  border-color: rgba(148, 163, 184, 0.3);
+  background-color: rgba(148, 163, 184, 0.12);
+  color: #b8c4d4;
+}
+.goal-badge-wishlist {
+  border-color: rgba(255, 255, 255, 0.12);
+  background-color: rgba(255, 255, 255, 0.05);
+  color: #9e9ea6;
+}
+
+[data-theme="light"] .goal-badge-essential {
+  border-color: rgba(181, 73, 43, 0.35);
+  background-color: rgba(181, 73, 43, 0.12);
+  color: #9e3a1e;
+}
+[data-theme="light"] .goal-badge-planned {
+  border-color: rgba(71, 85, 105, 0.28);
+  background-color: rgba(71, 85, 105, 0.1);
+  color: #334155;
+}
+[data-theme="light"] .goal-badge-wishlist {
+  border-color: rgba(20, 20, 22, 0.14);
+  background-color: rgba(20, 20, 22, 0.05);
+  color: #57575f;
 }

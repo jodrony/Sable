@@ -4,6 +4,7 @@ import type {
   BalanceAdjustMode,
   Balances,
   BuyingGoal,
+  BuyingGoalPriority,
   LedgerEntry,
   LedgerState,
   ParsedNoteItem,
@@ -215,7 +216,13 @@ export function useLedger(persistEnabled: boolean) {
   );
 
   const addBuyingGoal = useCallback(
-    (input: { title: string; targetAmount: number; savedAmount?: number; note?: string }) => {
+    (input: {
+      title: string;
+      targetAmount: number;
+      savedAmount?: number;
+      note?: string;
+      priority?: BuyingGoalPriority;
+    }) => {
       const cleanTitle = input.title.trim();
       const target = Math.round(input.targetAmount * 100) / 100;
       if (!cleanTitle || !Number.isFinite(target) || target <= 0) return;
@@ -228,6 +235,7 @@ export function useLedger(persistEnabled: boolean) {
         title: cleanTitle,
         targetAmount: target,
         savedAmount: saved,
+        priority: input.priority ?? 'planned',
         status: 'active',
         createdAt: Date.now(),
         boughtAt: null,
@@ -247,7 +255,13 @@ export function useLedger(persistEnabled: boolean) {
   const updateBuyingGoal = useCallback(
     (
       goalId: string,
-      patch: { title: string; targetAmount: number; savedAmount: number; note?: string }
+      patch: {
+        title: string;
+        targetAmount: number;
+        savedAmount: number;
+        note?: string;
+        priority?: BuyingGoalPriority;
+      }
     ) => {
       const cleanTitle = patch.title.trim();
       const target = Math.round(patch.targetAmount * 100) / 100;
@@ -263,6 +277,7 @@ export function useLedger(persistEnabled: boolean) {
             title: cleanTitle,
             targetAmount: target,
             savedAmount: saved,
+            priority: patch.priority ?? goal.priority ?? 'planned',
           };
           if (patch.note?.trim()) {
             nextGoal.note = patch.note.trim();

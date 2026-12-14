@@ -3,7 +3,8 @@ import { motion } from 'motion/react';
 import { formatINR } from '../lib/format';
 import { haptic } from '../lib/haptics';
 import { TAP_SPRING } from '../lib/motion';
-import type { BuyingGoal, PaymentSource } from '../types/ledger';
+import type { BuyingGoal, BuyingGoalPriority, PaymentSource } from '../types/ledger';
+import { GlassSegmented } from './glass/GlassSegmented';
 import { GlassSheet } from './glass/GlassSheet';
 
 export type GoalSheetRequest =
@@ -21,10 +22,17 @@ interface GoalSheetProps {
     targetAmount: number;
     savedAmount?: number;
     note?: string;
+    priority?: BuyingGoalPriority;
   }) => void;
   onUpdate: (
     goalId: string,
-    patch: { title: string; targetAmount: number; savedAmount: number; note?: string }
+    patch: {
+      title: string;
+      targetAmount: number;
+      savedAmount: number;
+      note?: string;
+      priority?: BuyingGoalPriority;
+    }
   ) => void;
   onAdjustSaved: (goalId: string, delta: number) => void;
   onMarkBought: (goalId: string, spendSource?: PaymentSource | null) => void;
@@ -44,6 +52,7 @@ export function GoalSheet({
   const [targetText, setTargetText] = useState('');
   const [savedText, setSavedText] = useState('');
   const [note, setNote] = useState('');
+  const [priority, setPriority] = useState<BuyingGoalPriority>('planned');
 
   const [adjustOp, setAdjustOp] = useState<'add' | 'deduct'>('add');
   const [deltaText, setDeltaText] = useState('');
@@ -55,11 +64,13 @@ export function GoalSheet({
       setTargetText('');
       setSavedText('');
       setNote('');
+      setPriority('planned');
     } else if (request.mode === 'edit') {
       setTitle(request.goal.title);
       setTargetText(String(request.goal.targetAmount));
       setSavedText(String(request.goal.savedAmount));
       setNote(request.goal.note ?? '');
+      setPriority(request.goal.priority ?? 'planned');
     } else if (request.mode === 'adjust') {
       setAdjustOp('add');
       setDeltaText('');
@@ -85,6 +96,7 @@ export function GoalSheet({
         targetAmount: parsedTarget,
         savedAmount: parsedSaved,
         note: note.trim() || undefined,
+        priority,
       });
     } else if (request.mode === 'edit') {
       onUpdate(request.goal.id, {
@@ -92,6 +104,7 @@ export function GoalSheet({
         targetAmount: parsedTarget,
         savedAmount: parsedSaved,
         note: note.trim() || undefined,
+        priority,
       });
     }
     onClose();
@@ -183,6 +196,25 @@ export function GoalSheet({
             aria-label="Goal note"
             className="min-h-[44px] w-full rounded-2xl border border-white/[0.08] bg-[#101012] px-4 text-[14px] text-[#F4F4F5] placeholder:text-[#8E8E93]/55 focus:border-white/25 focus:outline-none"
           />
+
+          <div className="flex flex-col gap-1.5">
+            <span className="px-1 text-[12px] font-medium text-[#8E8E93]">Priority</span>
+            <GlassSegmented<BuyingGoalPriority>
+              options={[
+                { value: 'essential', label: 'Essential' },
+                { value: 'planned', label: 'Planned' },
+                { value: 'wishlist', label: 'Wishlist' },
+              ]}
+              value={priority}
+              onChange={(next) => {
+                haptic('light');
+                setPriority(next);
+              }}
+              layoutId="goalPriorityToggle"
+              ariaLabel="Goal priority"
+              size="sm"
+            />
+          </div>
 
           <div
             className={`mt-1 grid gap-3 ${request.mode === 'edit' ? 'grid-cols-2' : 'grid-cols-1'}`}

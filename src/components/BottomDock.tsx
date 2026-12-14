@@ -21,7 +21,7 @@ export function BottomDock({
   onOpenAdd,
 }: BottomDockProps) {
   return (
-    <div className="dock-scrim pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center bg-gradient-to-t from-[#070709] via-[#070709]/80 to-transparent px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-6">
+    <div className="dock-scrim pointer-events-none fixed bottom-0 left-1/2 z-40 flex w-full max-w-[430px] -translate-x-1/2 justify-center bg-gradient-to-t from-[#070709] via-[#070709]/80 to-transparent px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-6">
       <div className="pointer-events-auto flex items-center gap-3">
         <nav
           aria-label="Primary"

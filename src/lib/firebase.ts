@@ -278,6 +278,13 @@ function sanitizeGoalForWrite(goal: BuyingGoal): BuyingGoal {
   if (typeof goal.note === 'string' && goal.note.trim()) {
     clean.note = goal.note.trim();
   }
+  if (
+    goal.priority === 'essential' ||
+    goal.priority === 'planned' ||
+    goal.priority === 'wishlist'
+  ) {
+    clean.priority = goal.priority;
+  }
   return clean;
 }
 
@@ -315,6 +322,13 @@ function sanitizeGoalsFromRemote(raw: unknown): BuyingGoal[] {
     };
     if (typeof g.note === 'string' && g.note.trim()) {
       clean.note = g.note.trim();
+    }
+    if (
+      g.priority === 'essential' ||
+      g.priority === 'planned' ||
+      g.priority === 'wishlist'
+    ) {
+      clean.priority = g.priority;
     }
     goals.push(clean);
   }

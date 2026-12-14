@@ -34,19 +34,19 @@ interface MonthTabProps {
 const WEEKDAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
 const INTENSITY_CELL_STYLES: Record<0 | 1 | 2 | 3 | 4, string> = {
-  0: 'text-[#8E8E93]/45 hover:bg-white/[0.04]',
-  1: 'text-[#F4F4F5]/65 bg-white/[0.025] hover:bg-white/[0.06]',
-  2: 'text-[#F4F4F5]/80 bg-white/[0.045] hover:bg-white/[0.08]',
-  3: 'text-[#F4F4F5]/92 bg-white/[0.065] hover:bg-white/[0.10]',
-  4: 'text-[#F4F4F5] font-semibold bg-white/[0.095] hover:bg-white/[0.13]',
+  0: 'calendar-cell-0',
+  1: 'calendar-cell-1',
+  2: 'calendar-cell-2',
+  3: 'calendar-cell-3',
+  4: 'calendar-cell-4',
 };
 
 const INTENSITY_DOT_STYLES: Record<0 | 1 | 2 | 3 | 4, string> = {
-  0: 'opacity-0',
-  1: 'bg-[#F4F4F5]/18',
-  2: 'bg-[#F4F4F5]/42',
-  3: 'bg-[#F4F4F5]/68',
-  4: 'bg-[#F4F4F5]/90',
+  0: 'calendar-dot-0',
+  1: 'calendar-dot-1 calendar-dot-active',
+  2: 'calendar-dot-2 calendar-dot-active',
+  3: 'calendar-dot-3 calendar-dot-active',
+  4: 'calendar-dot-4 calendar-dot-active',
 };
 
 export function MonthTab({
@@ -166,7 +166,7 @@ export function MonthTab({
 
   return (
     <section
-      className="flex w-full flex-col pt-[calc(var(--safe-top)+1.5rem)] pb-24"
+      className="flex w-full flex-col pt-[calc(var(--safe-top)+1.5rem)] pb-28"
       aria-label="Month"
     >
       <div className="flex items-center justify-between">
@@ -343,7 +343,7 @@ export function MonthTab({
             <span
               key={idx}
               aria-hidden="true"
-              className="text-center text-[12px] font-medium text-[#8E8E93]/65"
+              className="text-center text-[12px] font-semibold text-[#8E8E93]"
             >
               {day}
             </span>
@@ -373,10 +373,12 @@ export function MonthTab({
                 }}
                 aria-label={`${formatDaySheetDate(cell.dateKey)}, ${formatINR(amount)}`}
                 className={`transform-gpu relative flex aspect-square min-h-[40px] flex-col items-center justify-center rounded-full transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 ${
-                  isFuture && amount === 0
-                    ? 'text-[#8E8E93]/25 hover:bg-white/[0.03]'
-                    : INTENSITY_CELL_STYLES[level]
-                } ${isToday ? 'ring-1 ring-[#F4F4F5]/30' : ''}`}
+                  isToday
+                    ? 'calendar-cell-today'
+                    : isFuture && amount === 0
+                      ? 'calendar-cell-future hover:bg-white/[0.03]'
+                      : INTENSITY_CELL_STYLES[level]
+                }`}
               >
                 <span className="text-[14px] tabular-nums leading-none">
                   {cell.dayNumber}
@@ -384,7 +386,7 @@ export function MonthTab({
                 <span
                   aria-hidden="true"
                   className={`mt-1.5 h-1 w-1 rounded-full transition-opacity ${
-                    amount > 0 ? INTENSITY_DOT_STYLES[level] : 'bg-[#F4F4F5]/12 opacity-0'
+                    amount > 0 ? INTENSITY_DOT_STYLES[level] : 'calendar-dot-0'
                   }`}
                 />
               </motion.button>

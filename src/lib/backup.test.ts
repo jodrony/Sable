@@ -159,6 +159,7 @@ test('createBackupPayload and parseAndValidateBackup round-trip monthlyBudget an
         targetAmount: 3000,
         savedAmount: 1500,
         note: 'ANC over-ear',
+        priority: 'essential',
         status: 'active',
         createdAt: 5000,
         boughtAt: null,

@@ -8,6 +8,7 @@ import type {
   AccountKey,
   Balances,
   BuyingGoal,
+  BuyingGoalPriority,
   CategoryKey,
   CategorySummary,
   LedgerEntry,
@@ -18,6 +19,20 @@ import { GlassSegmented } from './glass/GlassSegmented';
 import { ItemBadgeIcon } from './ItemBadgeIcon';
 
 type BreakdownView = 'categories' | 'items';
+type PriorityFilter = 'all' | BuyingGoalPriority;
+
+const PRIORITY_FILTER_OPTIONS: { value: PriorityFilter; label: string }[] = [
+  { value: 'all', label: 'All' },
+  { value: 'essential', label: 'Essential' },
+  { value: 'planned', label: 'Planned' },
+  { value: 'wishlist', label: 'Wishlist' },
+];
+
+const PRIORITY_LABELS: Record<BuyingGoalPriority, string> = {
+  essential: 'Essential',
+  planned: 'Planned',
+  wishlist: 'Wishlist',
+};
 
 interface NetWorthTabProps {
   spendable: number;
@@ -57,8 +72,13 @@ export function NetWorthTab({
   ]);
   const [expandedCategory, setExpandedCategory] = useState<CategoryKey | null>(null);
   const [showBoughtGoals, setShowBoughtGoals] = useState(false);
+  const [priorityFilter, setPriorityFilter] = useState<PriorityFilter>('all');
 
   const activeGoals = buyingGoals.filter((g) => g.status === 'active');
+  const filteredActiveGoals =
+    priorityFilter === 'all'
+      ? activeGoals
+      : activeGoals.filter((g) => (g.priority ?? 'planned') === priorityFilter);
   const boughtGoals = buyingGoals.filter((g) => g.status === 'bought');
 
   const longPressTimerRef = useRef<number | null>(null);
@@ -99,7 +119,7 @@ export function NetWorthTab({
 
   return (
     <section
-      className="flex min-h-full w-full flex-col pt-[calc(var(--safe-top)+1.5rem)] pb-24"
+      className="flex min-h-full w-full flex-col pt-[calc(var(--safe-top)+1.5rem)] pb-28"
       aria-label="Net Worth"
     >
       <div className="text-center">
@@ -400,15 +420,56 @@ export function NetWorthTab({
             </motion.button>
           </div>
 
-          {activeGoals.length > 0 ? (
+          <div
+            role="tablist"
+            aria-label="Filter buying goals by priority"
+            className="no-scrollbar mb-3 -mx-1 flex items-center gap-1.5 overflow-x-auto px-1"
+          >
+            {PRIORITY_FILTER_OPTIONS.map((opt) => {
+              const active = priorityFilter === opt.value;
+              return (
+                <motion.button
+                  key={opt.value}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  whileTap={{ scale: 0.95 }}
+                  transition={TAP_SPRING}
+                  onClick={() => {
+                    haptic('light');
+                    setPriorityFilter(opt.value);
+                  }}
+                  style={
+                    active
+                      ? {
+                          backgroundColor: 'var(--accent-surface)',
+                          borderColor: 'var(--accent-border)',
+                          color: 'var(--accent)',
+                        }
+                      : undefined
+                  }
+                  className={`transform-gpu shrink-0 rounded-full border px-3 py-1 text-[12px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 ${
+                    active
+                      ? ''
+                      : 'border-white/[0.08] bg-white/[0.03] text-[#8E8E93] hover:text-[#F4F4F5]'
+                  }`}
+                >
+                  {opt.label}
+                </motion.button>
+              );
+            })}
+          </div>
+
+          {filteredActiveGoals.length > 0 ? (
             <div className="flex flex-col gap-2.5">
-              {activeGoals.map((goal) => {
+              {filteredActiveGoals.map((goal) => {
                 const pct = Math.min(
                   100,
                   Math.round((goal.savedAmount / goal.targetAmount) * 100)
                 );
                 const remaining = Math.max(0, goal.targetAmount - goal.savedAmount);
                 const isReady = goal.savedAmount >= goal.targetAmount || spendable >= remaining;
+                const goalPriority: BuyingGoalPriority = goal.priority ?? 'planned';
 
                 return (
                   <div
@@ -417,9 +478,14 @@ export function NetWorthTab({
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           <span className="truncate text-[15px] font-medium text-[#F4F4F5]/92">
                             {goal.title}
+                          </span>
+                          <span
+                            className={`rounded-full border px-2 py-[2px] text-[10px] font-medium leading-none goal-badge-${goalPriority}`}
+                          >
+                            {PRIORITY_LABELS[goalPriority]}
                           </span>
                           {isReady && (
                             <span
@@ -503,7 +569,9 @@ export function NetWorthTab({
           ) : (
             <div className="obsidian-surface rounded-[20px] px-4 py-5 text-center">
               <p className="text-[13px] text-[#8E8E93]/75">
-                No active buying goals yet.
+                {activeGoals.length > 0 && priorityFilter !== 'all'
+                  ? `No ${PRIORITY_LABELS[priorityFilter].toLowerCase()} goals yet.`
+                  : 'No active buying goals yet.'}
               </p>
             </div>
           )}

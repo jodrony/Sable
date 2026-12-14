@@ -2,12 +2,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
-import { AppearanceProvider, useAppearance } from './context/AppearanceContext';
+import { AppearanceProvider, useAppearance, useMotionBehavior } from './context/AppearanceContext';
 import { useLedger } from './hooks/useLedger';
 import { useCloudSync } from './hooks/useCloudSync';
 import { formatINR } from './lib/format';
 import { haptic } from './lib/haptics';
-import { notifySuccess, tapHeavy, tapTick } from './utils/haptics';
+import { notifySuccess, tapHeavy, tapLight, tapTick } from './utils/haptics';
 import {
   getTabDirection,
   SHEET_SPRING,
@@ -112,6 +112,7 @@ function AppShell() {
     clearAllData,
   } = useLedger(onboarded);
 
+  const { isOff, isReduced } = useMotionBehavior();
   const { hasOpenSheet } = useSheetDepth();
   const scrollContainerRef = useRef<HTMLElement>(null);
 
@@ -178,20 +179,26 @@ function AppShell() {
     }, 5000);
   }, []);
 
-  // Auto-dismiss Undo toast immediately whenever a sheet/modal opens or the tab changes
+  // Auto-dismiss Undo toast only when a NEW sheet/modal opens or the tab changes
+  const prevSheetVisibleRef = useRef(false);
+  const anySheetVisibleNow = hasOpenSheet || aboutOpen;
+
   useEffect(() => {
-    if (!hasOpenSheet && !aboutOpen) return;
-    setActiveToast((prev) => {
-      if (prev?.kind === 'undo') {
-        if (toastTimerRef.current !== null) {
-          window.clearTimeout(toastTimerRef.current);
-          toastTimerRef.current = null;
+    const wasVisible = prevSheetVisibleRef.current;
+    prevSheetVisibleRef.current = anySheetVisibleNow;
+    if (!wasVisible && anySheetVisibleNow) {
+      setActiveToast((prev) => {
+        if (prev?.kind === 'undo') {
+          if (toastTimerRef.current !== null) {
+            window.clearTimeout(toastTimerRef.current);
+            toastTimerRef.current = null;
+          }
+          return null;
         }
-        return null;
-      }
-      return prev;
-    });
-  }, [hasOpenSheet, aboutOpen]);
+        return prev;
+      });
+    }
+  }, [anySheetVisibleNow]);
 
   useEffect(() => {
     setActiveToast((prev) => {
@@ -412,6 +419,9 @@ function AppShell() {
   };
 
   useEffect(() => {
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0 });
+    }
     scrollContainerRef.current?.scrollTo({ top: 0 });
   }, [activeTab]);
 
@@ -479,10 +489,21 @@ function AppShell() {
     if (!activeToast || activeToast.kind !== 'undo') return;
     const { snapshot } = activeToast;
     dismissToast();
+    tapLight();
     haptic('confirm');
     restoreSnapshot(snapshot);
     triggerSplitPulse();
   }, [activeToast, dismissToast, restoreSnapshot, triggerSplitPulse]);
+
+  const handleDeleteBuyingGoal = useCallback(
+    (goalId: string) => {
+      const snapshot = cloneSnapshot(ledgerState);
+      const deletedTitle = buyingGoals.find((g) => g.id === goalId)?.title;
+      deleteBuyingGoal(goalId);
+      showUndoToast(deletedTitle ? `Removed ${deletedTitle}` : 'Goal removed', snapshot);
+    },
+    [buyingGoals, ledgerState, deleteBuyingGoal, showUndoToast]
+  );
 
   const handleSelectPinnedItem = useCallback(
     (pinned: PinnedItem) => {
@@ -552,7 +573,7 @@ function AppShell() {
   };
 
   return (
-    <div className="relative flex h-[100dvh] flex-col overflow-hidden bg-[#070709] text-[#F4F4F5]">
+    <div className="relative min-h-[100dvh] w-full text-[#F4F4F5]">
       <AmbientGlow activeTab={onboarded ? activeTab : 'today'} />
 
       <AnimatePresence mode="wait" initial={false}>
@@ -563,7 +584,7 @@ function AppShell() {
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: -22 }}
             transition={TAB_SPRING}
-            className="transform-gpu will-change-transform relative z-10 flex h-full w-full flex-1 flex-col"
+            className="transform-gpu will-change-transform relative z-10 flex min-h-[100dvh] w-full flex-col"
           >
             <WelcomeFlow onComplete={handleWelcomeComplete} />
           </motion.div>
@@ -574,7 +595,7 @@ function AppShell() {
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: 18 }}
             transition={TAB_SPRING}
-            className="transform-gpu will-change-transform relative z-10 flex h-full w-full flex-1 flex-col overflow-hidden"
+            className="transform-gpu will-change-transform relative z-10 w-full"
           >
             <motion.main
               ref={scrollContainerRef}
@@ -583,7 +604,7 @@ function AppShell() {
                 opacity: hasOpenSheet ? 0.55 : 1,
               }}
               transition={SHEET_SPRING}
-              className="no-scrollbar transform-gpu will-change-transform relative z-10 mx-auto w-full max-w-md flex-1 overflow-y-auto overflow-x-hidden px-6"
+              className="transform-gpu will-change-transform relative z-10 mx-auto w-full max-w-[430px] px-6"
             >
               <div className="grid min-h-full grid-cols-1 grid-rows-1">
                 <AnimatePresence initial={false} custom={tabDirection}>
@@ -646,13 +667,7 @@ function AppShell() {
                         onEditGoal={(goal) => setGoalSheetRequest({ mode: 'edit', goal })}
                         onAdjustGoalSaved={(goal) => setGoalSheetRequest({ mode: 'adjust', goal })}
                         onMarkGoalBought={(goal) => setGoalSheetRequest({ mode: 'buy', goal })}
-                        onDeleteGoal={(goalId) => {
-                          const snapshot = cloneSnapshot(ledgerState);
-                          const deletedTitle =
-                            buyingGoals.find((g) => g.id === goalId)?.title ?? 'goal';
-                          deleteBuyingGoal(goalId);
-                          showUndoToast(`Deleted ${deletedTitle}`, snapshot);
-                        }}
+                        onDeleteGoal={handleDeleteBuyingGoal}
                       />
                     )}
                   </motion.div>
@@ -733,7 +748,7 @@ function AppShell() {
               onUpdate={updateBuyingGoal}
               onAdjustSaved={adjustGoalSaved}
               onMarkBought={handleMarkGoalBought}
-              onDelete={deleteBuyingGoal}
+              onDelete={handleDeleteBuyingGoal}
             />
 
             <AppearanceSheet
@@ -801,8 +816,10 @@ function AppShell() {
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 10 }}
-            transition={TAB_SPRING}
-            className="pointer-events-none fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+84px)] z-30 flex justify-center px-6"
+            transition={
+              isOff ? { duration: 0 } : isReduced ? { duration: 0.14 } : TAB_SPRING
+            }
+            className="pointer-events-none fixed bottom-[calc(env(safe-area-inset-bottom)+84px)] left-1/2 z-30 flex w-full max-w-[430px] -translate-x-1/2 justify-center px-6"
           >
             {activeToast.kind === 'undo' ? (
               <div className="liquid-glass-dock pointer-events-auto flex items-center gap-3 rounded-full py-2 pl-4 pr-2 text-[13px] text-[#F4F4F5]/90">
