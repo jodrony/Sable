@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { motion } from 'motion/react';
 import { Plus } from 'lucide-react';
 import type { ActiveTab } from '../types/ledger';
@@ -20,8 +21,20 @@ export function BottomDock({
   onTabChange,
   onOpenAdd,
 }: BottomDockProps) {
-  return (
-    <div className="dock-scrim pointer-events-none fixed bottom-0 left-1/2 z-40 flex w-full max-w-[430px] -translate-x-1/2 justify-center bg-gradient-to-t from-[#070709] via-[#070709]/80 to-transparent px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-6">
+  const dockContent = (
+    <div
+      style={{
+        position: 'fixed',
+        bottom: 0,
+        left: '50%',
+        transform: 'translateX(-50%)',
+        width: '100%',
+        maxWidth: '430px',
+        zIndex: 40,
+        paddingBottom: 'max(16px, env(safe-area-inset-bottom))',
+      }}
+      className="dock-scrim pointer-events-none flex justify-center bg-gradient-to-t from-[#070709] via-[#070709]/80 to-transparent px-5 pt-6"
+    >
       <div className="pointer-events-auto flex items-center gap-3">
         <nav
           aria-label="Primary"
@@ -75,4 +88,7 @@ export function BottomDock({
       </div>
     </div>
   );
+
+  if (typeof document === 'undefined') return dockContent;
+  return createPortal(dockContent, document.body);
 }

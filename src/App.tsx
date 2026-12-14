@@ -594,22 +594,21 @@ function AppShell() {
         ) : (
           <motion.div
             key="main-ledger"
-            initial={{ opacity: 0, x: 22 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: 18 }}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
             transition={TAB_SPRING}
-            className="transform-gpu will-change-transform relative z-10 w-full"
+            className="relative z-10 w-full"
           >
             <motion.main
               ref={scrollContainerRef}
               animate={{
-                y: hasOpenSheet ? -6 : 0,
-                opacity: hasOpenSheet ? 0.55 : 1,
+                opacity: hasOpenSheet || aboutOpen ? 0.55 : 1,
               }}
               transition={SHEET_SPRING}
-              className="transform-gpu will-change-transform relative z-10 mx-auto w-full max-w-[430px] px-6"
+              className="relative z-10 mx-auto w-full max-w-[430px] px-6 pb-28"
             >
-              <div className="grid min-h-full grid-cols-1 grid-rows-1">
+              <div className="grid min-h-[100dvh] grid-cols-1 grid-rows-1 overflow-x-clip">
                 <AnimatePresence initial={false} custom={tabDirection}>
                   <motion.div
                     key={activeTab}
@@ -677,137 +676,141 @@ function AppShell() {
                 </AnimatePresence>
               </div>
             </motion.main>
-
-            <BottomDock
-              activeTab={activeTab}
-              onTabChange={handleTabChange}
-              onOpenAdd={() => {
-                setEntryInitialDraft(null);
-                setEntrySheetOpen(true);
-              }}
-            />
-
-            <EntrySheet
-              open={entrySheetOpen}
-              balances={balances}
-              initialDraft={entryInitialDraft}
-              onClose={() => {
-                setEntrySheetOpen(false);
-                setEntryInitialDraft(null);
-              }}
-              onAddManual={(entry) => {
-                const snapshot = cloneSnapshot(ledgerState);
-                addEntry(entry);
-                triggerSplitPulse();
-                showUndoToast(`Added ${formatINR(entry.amount)} ${entry.item}`, snapshot);
-              }}
-              onAddParsed={(items) => {
-                if (items.length === 0) return;
-                const snapshot = cloneSnapshot(ledgerState);
-                addParsedEntries(items);
-                triggerSplitPulse();
-                const label =
-                  items.length === 1
-                    ? `Added ${formatINR(items[0].amount)} ${items[0].item}`
-                    : `Added ${items.length} items`;
-                showUndoToast(label, snapshot);
-              }}
-            />
-
-            <EditEntrySheet
-              entry={editingEntry}
-              onClose={() => setEditingEntry(null)}
-              onSave={(entryId, patch) => {
-                const snapshot = cloneSnapshot(ledgerState);
-                updateEntry(entryId, patch);
-                triggerSplitPulse();
-                showUndoToast(`Updated ${patch.item.trim() || 'entry'}`, snapshot);
-              }}
-              onDelete={(entryId) => {
-                const snapshot = cloneSnapshot(ledgerState);
-                const targetName =
-                  ledgerState.entries.find((e) => e.id === entryId)?.item ?? 'entry';
-                deleteEntry(entryId);
-                triggerSplitPulse();
-                showUndoToast(`Deleted ${targetName}`, snapshot);
-              }}
-              onPinItem={addPinnedItem}
-            />
-
-            <SavedItemsDrawer
-              open={savedItemsOpen}
-              pinnedItems={pinnedItems}
-              onClose={() => setSavedItemsOpen(false)}
-              onSelectPinned={handleSelectPinnedItem}
-              onAddPinned={addPinnedItem}
-              onUpdatePinned={updatePinnedItem}
-              onDeletePinned={deletePinnedItem}
-            />
-
-            <GoalSheet
-              request={goalSheetRequest}
-              onClose={() => setGoalSheetRequest(null)}
-              onCreate={addBuyingGoal}
-              onUpdate={updateBuyingGoal}
-              onAdjustSaved={adjustGoalSaved}
-              onMarkBought={handleMarkGoalBought}
-              onDelete={handleDeleteBuyingGoal}
-            />
-
-            <AppearanceSheet
-              open={appearanceOpen}
-              onClose={() => setAppearanceOpen(false)}
-              onNotify={showToast}
-            />
-
-            <AnimatePresence>
-              {aboutOpen && (
-                <AboutSableView open={aboutOpen} onClose={() => setAboutOpen(false)} />
-              )}
-            </AnimatePresence>
-
-            <BalanceAdjustSheet
-              open={adjustTarget !== null}
-              target={adjustTarget}
-              balances={balances}
-              onClose={() => setAdjustTarget(null)}
-              onApply={(account, mode, amount) => {
-                adjustBalance(account, mode, amount);
-                triggerSplitPulse();
-              }}
-            />
-
-            <SettingsSheet
-              open={settingsOpen}
-              ledgerState={ledgerState}
-              lastBackupDate={lastBackupDate}
-              cloudUserEmail={cloudUser?.email}
-              cloudUserName={cloudUser?.displayName}
-              cloudSyncBusy={cloudSyncBusy}
-              cloudSyncStatus={cloudSyncStatus}
-              cloudSyncError={cloudSyncError}
-              lastSyncedAt={lastSyncedAt}
-              isCloudAvailable={isCloudAvailable}
-              onConnectGoogleSync={() => void connectGoogleSync()}
-              onSyncNow={() => void syncNow()}
-              onDisconnectGoogleSync={() => void disconnectGoogleSync()}
-              onOpenAppearance={() => {
-                setSettingsOpen(false);
-                setAppearanceOpen(true);
-              }}
-              onOpenAbout={() => {
-                setSettingsOpen(false);
-                setAboutOpen(true);
-              }}
-              onClose={() => setSettingsOpen(false)}
-              onBackupExported={handleBackupExported}
-              onRestoreBackup={handleRestoreBackup}
-              onWipeAllData={handleWipeAllData}
-              onNotify={showToast}
-            />
           </motion.div>
         )}
       </AnimatePresence>
+
+      {onboarded && (
+        <>
+          <BottomDock
+            activeTab={activeTab}
+            onTabChange={handleTabChange}
+            onOpenAdd={() => {
+              setEntryInitialDraft(null);
+              setEntrySheetOpen(true);
+            }}
+          />
+
+          <EntrySheet
+            open={entrySheetOpen}
+            balances={balances}
+            initialDraft={entryInitialDraft}
+            onClose={() => {
+              setEntrySheetOpen(false);
+              setEntryInitialDraft(null);
+            }}
+            onAddManual={(entry) => {
+              const snapshot = cloneSnapshot(ledgerState);
+              addEntry(entry);
+              triggerSplitPulse();
+              showUndoToast(`Added ${formatINR(entry.amount)} ${entry.item}`, snapshot);
+            }}
+            onAddParsed={(items) => {
+              if (items.length === 0) return;
+              const snapshot = cloneSnapshot(ledgerState);
+              addParsedEntries(items);
+              triggerSplitPulse();
+              const label =
+                items.length === 1
+                  ? `Added ${formatINR(items[0].amount)} ${items[0].item}`
+                  : `Added ${items.length} items`;
+              showUndoToast(label, snapshot);
+            }}
+          />
+
+          <EditEntrySheet
+            entry={editingEntry}
+            onClose={() => setEditingEntry(null)}
+            onSave={(entryId, patch) => {
+              const snapshot = cloneSnapshot(ledgerState);
+              updateEntry(entryId, patch);
+              triggerSplitPulse();
+              showUndoToast(`Updated ${patch.item.trim() || 'entry'}`, snapshot);
+            }}
+            onDelete={(entryId) => {
+              const snapshot = cloneSnapshot(ledgerState);
+              const targetName =
+                ledgerState.entries.find((e) => e.id === entryId)?.item ?? 'entry';
+              deleteEntry(entryId);
+              triggerSplitPulse();
+              showUndoToast(`Deleted ${targetName}`, snapshot);
+            }}
+            onPinItem={addPinnedItem}
+          />
+
+          <SavedItemsDrawer
+            open={savedItemsOpen}
+            pinnedItems={pinnedItems}
+            onClose={() => setSavedItemsOpen(false)}
+            onSelectPinned={handleSelectPinnedItem}
+            onAddPinned={addPinnedItem}
+            onUpdatePinned={updatePinnedItem}
+            onDeletePinned={deletePinnedItem}
+          />
+
+          <GoalSheet
+            request={goalSheetRequest}
+            onClose={() => setGoalSheetRequest(null)}
+            onCreate={addBuyingGoal}
+            onUpdate={updateBuyingGoal}
+            onAdjustSaved={adjustGoalSaved}
+            onMarkBought={handleMarkGoalBought}
+            onDelete={handleDeleteBuyingGoal}
+          />
+
+          <AppearanceSheet
+            open={appearanceOpen}
+            onClose={() => setAppearanceOpen(false)}
+            onNotify={showToast}
+          />
+
+          <AnimatePresence>
+            {aboutOpen && (
+              <AboutSableView open={aboutOpen} onClose={() => setAboutOpen(false)} />
+            )}
+          </AnimatePresence>
+
+          <BalanceAdjustSheet
+            open={adjustTarget !== null}
+            target={adjustTarget}
+            balances={balances}
+            onClose={() => setAdjustTarget(null)}
+            onApply={(account, mode, amount) => {
+              adjustBalance(account, mode, amount);
+              triggerSplitPulse();
+            }}
+          />
+
+          <SettingsSheet
+            open={settingsOpen}
+            ledgerState={ledgerState}
+            lastBackupDate={lastBackupDate}
+            cloudUserEmail={cloudUser?.email}
+            cloudUserName={cloudUser?.displayName}
+            cloudSyncBusy={cloudSyncBusy}
+            cloudSyncStatus={cloudSyncStatus}
+            cloudSyncError={cloudSyncError}
+            lastSyncedAt={lastSyncedAt}
+            isCloudAvailable={isCloudAvailable}
+            onConnectGoogleSync={() => void connectGoogleSync()}
+            onSyncNow={() => void syncNow()}
+            onDisconnectGoogleSync={() => void disconnectGoogleSync()}
+            onOpenAppearance={() => {
+              setSettingsOpen(false);
+              setAppearanceOpen(true);
+            }}
+            onOpenAbout={() => {
+              setSettingsOpen(false);
+              setAboutOpen(true);
+            }}
+            onClose={() => setSettingsOpen(false)}
+            onBackupExported={handleBackupExported}
+            onRestoreBackup={handleRestoreBackup}
+            onWipeAllData={handleWipeAllData}
+            onNotify={showToast}
+          />
+        </>
+      )}
 
       {/* Single consolidated toast slot (z-30: strictly below sheets/modals) */}
       <AnimatePresence mode="wait">

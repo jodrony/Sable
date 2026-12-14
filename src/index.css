@@ -50,9 +50,12 @@
 @layer base {
   html,
   body {
-    min-height: 100%;
-    overflow-y: auto;
+    margin: 0;
+    padding: 0;
+    min-height: 100dvh;
     overflow-x: clip;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
     background-color: var(--bg-canvas);
     color: var(--text-primary);
     font-family: var(--font-sans);
