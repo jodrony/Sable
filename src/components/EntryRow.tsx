@@ -181,7 +181,7 @@ export function EntryRow({
         dragDirectionLock
         dragConstraints={{ left: -104, right: 104 }}
         dragElastic={0.18}
-        style={{ x: dragX }}
+        style={{ x: dragX, touchAction: 'pan-y' }}
         onDragStart={handleDragStart}
         onDragEnd={handleDragEnd}
         whileTap={{ scale: 0.985 }}

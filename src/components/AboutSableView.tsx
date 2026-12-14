@@ -29,7 +29,7 @@ export function AboutSableView({ open, onClose }: AboutSableViewProps) {
       aria-label="About SABLE"
       initial={{ opacity: 0, y: 18 }}
       animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: 12 }}
+      exit={{ opacity: 0, y: 12, pointerEvents: 'none' }}
       transition={TAB_SPRING}
       className="fixed inset-0 z-50 overflow-y-auto bg-[#070709] text-[#F4F4F5]"
     >

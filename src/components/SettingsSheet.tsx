@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ChevronRight, Cloud, Download, Info, LogOut, Palette, RefreshCw, Trash2, Upload } from 'lucide-react';
+import { CalendarClock, ChevronRight, Cloud, Download, Info, LogOut, Palette, RefreshCw, Trash2, Upload } from 'lucide-react';
 import {
   createBackupPayload,
   formatBackupFilename,
@@ -28,6 +28,9 @@ interface SettingsSheetProps {
   onDisconnectGoogleSync?: () => void;
   onOpenAppearance?: () => void;
   onOpenAbout?: () => void;
+  onOpenRecurring?: () => void;
+  recurringDueCount?: number;
+  recurringTotalCount?: number;
   onClose: () => void;
   onBackupExported: (exportedIso: string) => void;
   onRestoreBackup: (nextState: LedgerState) => void;
@@ -53,6 +56,9 @@ export function SettingsSheet({
   onDisconnectGoogleSync,
   onOpenAppearance,
   onOpenAbout,
+  onOpenRecurring,
+  recurringDueCount = 0,
+  recurringTotalCount = 0,
   onClose,
   onBackupExported,
   onRestoreBackup,
@@ -382,7 +388,59 @@ export function SettingsSheet({
           )}
         </div>
 
-        {/* 3. Preferences & 4. About SABLE */}
+        {/* 3. Additional Features */}
+        {onOpenRecurring && (
+          <div className="flex flex-col gap-2.5">
+            <p className="px-1 text-[13px] font-medium text-[#8E8E93]">
+              Additional Features
+            </p>
+            <div className="obsidian-surface rounded-[20px] px-2 py-1">
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.97 }}
+                transition={TAP_SPRING}
+                onClick={() => {
+                  hapticSnap();
+                  onOpenRecurring();
+                }}
+                className="transform-gpu flex min-h-[58px] w-full items-center justify-between gap-3 rounded-2xl px-3.5 py-2 text-left transition-colors hover:bg-white/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+              >
+                <span className="flex min-w-0 items-center gap-3">
+                  <CalendarClock aria-hidden="true" className="h-4 w-4 shrink-0 text-[#8E8E93]" />
+                  <span className="min-w-0">
+                    <span className="block text-[15px] font-medium text-[#F4F4F5]/92">
+                      Recurring & Bills
+                    </span>
+                    <span className="block truncate text-[12px] text-[#8E8E93]">
+                      Subscriptions, tuition & fixed commitments
+                    </span>
+                  </span>
+                </span>
+                <span className="flex shrink-0 items-center gap-2">
+                  {recurringDueCount > 0 ? (
+                    <span
+                      style={{
+                        borderColor: 'var(--accent-border)',
+                        backgroundColor: 'var(--accent-surface)',
+                        color: 'var(--accent)',
+                      }}
+                      className="rounded-full border px-2 py-0.5 text-[10.5px] font-semibold tabular-nums"
+                    >
+                      {recurringDueCount} due
+                    </span>
+                  ) : recurringTotalCount > 0 ? (
+                    <span className="rounded-full border border-white/[0.08] bg-white/[0.04] px-2 py-0.5 text-[10.5px] font-medium tabular-nums text-[#8E8E93]">
+                      {recurringTotalCount}
+                    </span>
+                  ) : null}
+                  <ChevronRight aria-hidden="true" className="h-4 w-4 text-[#8E8E93]" />
+                </span>
+              </motion.button>
+            </div>
+          </div>
+        )}
+
+        {/* 4. Preferences & 5. About SABLE */}
         {(onOpenAppearance || onOpenAbout) && (
           <div className="obsidian-surface divide-y divide-white/[0.06] rounded-[20px] px-2 py-1">
             {onOpenAppearance && (

@@ -12,6 +12,7 @@ export function createEmptyLedger(): LedgerState {
     pinnedItems: [],
     monthlyBudget: null,
     buyingGoals: [],
+    recurringItems: [],
   };
 }
 
@@ -109,6 +110,7 @@ export function loadLedger(): LedgerState {
           ? Math.round(parsed.monthlyBudget * 100) / 100
           : null,
       buyingGoals: Array.isArray(parsed.buyingGoals) ? parsed.buyingGoals : [],
+      recurringItems: Array.isArray(parsed.recurringItems) ? parsed.recurringItems : [],
     };
   } catch {
     return createEmptyLedger();

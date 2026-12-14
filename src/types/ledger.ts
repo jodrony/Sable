@@ -81,12 +81,32 @@ export interface Balances {
   groww: number;
 }
 
+export type RecurringCadence = 'monthly' | 'weekly';
+
+export type RecurringMode = 'auto' | 'manual';
+
+export interface RecurringItem {
+  id: string;
+  title: string;
+  amount: number;
+  source: PaymentSource;
+  cadence: RecurringCadence;
+  /** 1-31 for monthly, 0-6 (Sun-Sat) for weekly */
+  dueDay: number;
+  mode: RecurringMode;
+  paused: boolean;
+  /** Cycle identifier e.g. '2026-12' (monthly) or '2026-W51' (weekly) */
+  lastDeductedCycle?: string | null;
+  createdAt: number;
+}
+
 export interface LedgerState {
   balances: Balances;
   entries: LedgerEntry[];
   pinnedItems?: PinnedItem[];
   monthlyBudget?: number | null;
   buyingGoals?: BuyingGoal[];
+  recurringItems?: RecurringItem[];
 }
 
 export interface ParsedNoteItem {

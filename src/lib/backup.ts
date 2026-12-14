@@ -4,9 +4,11 @@ import type {
   LedgerEntry,
   LedgerState,
   PinnedItem,
+  RecurringItem,
 } from '../types/ledger';
 import { toDateKey } from './format';
 import { isValidIconKey } from './itemIcon';
+import { clampDueDay } from './recurring';
 
 export const BACKUP_SCHEMA_VERSION = 1;
 
@@ -19,6 +21,7 @@ export interface SableBackupPayload {
   pinnedItems?: PinnedItem[];
   monthlyBudget?: number | null;
   buyingGoals?: BuyingGoal[];
+  recurringItems?: RecurringItem[];
 }
 
 export type BackupValidationResult =
@@ -50,6 +53,9 @@ export function createBackupPayload(
   }
   if (state.buyingGoals && state.buyingGoals.length > 0) {
     payload.buyingGoals = state.buyingGoals.map((goal) => ({ ...goal }));
+  }
+  if (state.recurringItems && state.recurringItems.length > 0) {
+    payload.recurringItems = state.recurringItems.map((item) => ({ ...item }));
   }
   return payload;
 }
@@ -267,6 +273,57 @@ export function parseAndValidateBackup(rawJson: string): BackupValidationResult 
     }
   }
 
+  let validatedRecurringItems: RecurringItem[] | undefined;
+  if (record.recurringItems !== undefined) {
+    if (!Array.isArray(record.recurringItems)) {
+      return { ok: false, error: 'Invalid recurring items list in backup.' };
+    }
+    validatedRecurringItems = [];
+    for (let i = 0; i < record.recurringItems.length; i++) {
+      const rawRec = record.recurringItems[i];
+      if (!rawRec || typeof rawRec !== 'object' || Array.isArray(rawRec)) {
+        return { ok: false, error: 'Invalid recurring item found in backup.' };
+      }
+      const r = rawRec as Record<string, unknown>;
+      if (
+        typeof r.id !== 'string' ||
+        !r.id.trim() ||
+        typeof r.title !== 'string' ||
+        !r.title.trim() ||
+        typeof r.amount !== 'number' ||
+        !Number.isFinite(r.amount) ||
+        r.amount <= 0 ||
+        (r.source !== 'online' && r.source !== 'cash') ||
+        (r.cadence !== 'monthly' && r.cadence !== 'weekly') ||
+        typeof r.dueDay !== 'number' ||
+        !Number.isFinite(r.dueDay) ||
+        (r.mode !== 'auto' && r.mode !== 'manual') ||
+        typeof r.paused !== 'boolean' ||
+        typeof r.createdAt !== 'number' ||
+        !Number.isFinite(r.createdAt)
+      ) {
+        return { ok: false, error: 'Backup contains malformed recurring bill data.' };
+      }
+      const cleanRec: RecurringItem = {
+        id: r.id,
+        title: r.title.trim(),
+        amount: Math.round(r.amount * 100) / 100,
+        source: r.source,
+        cadence: r.cadence,
+        dueDay: clampDueDay(r.cadence, r.dueDay),
+        mode: r.mode,
+        paused: r.paused,
+        createdAt: r.createdAt,
+      };
+      if (typeof r.lastDeductedCycle === 'string' && r.lastDeductedCycle.trim()) {
+        cleanRec.lastDeductedCycle = r.lastDeductedCycle.trim();
+      } else if (r.lastDeductedCycle === null) {
+        cleanRec.lastDeductedCycle = null;
+      }
+      validatedRecurringItems.push(cleanRec);
+    }
+  }
+
   const state: LedgerState = {
     balances: {
       online: Math.round(bal.online * 100) / 100,
@@ -283,6 +340,9 @@ export function parseAndValidateBackup(rawJson: string): BackupValidationResult 
   }
   if (validatedBuyingGoals !== undefined) {
     state.buyingGoals = validatedBuyingGoals;
+  }
+  if (validatedRecurringItems !== undefined) {
+    state.recurringItems = validatedRecurringItems;
   }
 
   return {

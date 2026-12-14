@@ -10,8 +10,15 @@ import type {
   ParsedNoteItem,
   PaymentSource,
   PinnedItem,
+  RecurringCadence,
+  RecurringItem,
+  RecurringMode,
 } from '../types/ledger';
 import { toDateKey } from '../lib/format';
+import {
+  clampDueDay,
+  deductSingleRecurringInState,
+} from '../lib/recurring';
 import {
   adjustBalanceInState,
   applyEntriesToState,
@@ -96,11 +103,13 @@ export function useLedger(persistEnabled: boolean) {
       ? state.monthlyBudget
       : null;
   const buyingGoals = state.buyingGoals ?? [];
+  const recurringItems = state.recurringItems ?? [];
 
   const preserveExtras = (prev: LedgerState) => ({
     pinnedItems: prev.pinnedItems ?? [],
     monthlyBudget: prev.monthlyBudget ?? null,
     buyingGoals: prev.buyingGoals ?? [],
+    recurringItems: prev.recurringItems ?? [],
   });
 
   const addEntry = useCallback(
@@ -341,6 +350,7 @@ export function useLedger(persistEnabled: boolean) {
             pinnedItems: prev.pinnedItems ?? [],
             monthlyBudget: prev.monthlyBudget ?? null,
             buyingGoals: updatedGoals,
+            recurringItems: prev.recurringItems ?? [],
           };
         }
 
@@ -438,6 +448,116 @@ export function useLedger(persistEnabled: boolean) {
     [touchUpdatedAt]
   );
 
+  const addRecurringItem = useCallback(
+    (input: {
+      title: string;
+      amount: number;
+      source: PaymentSource;
+      cadence: RecurringCadence;
+      dueDay: number;
+      mode: RecurringMode;
+    }) => {
+      const cleanTitle = input.title.trim();
+      const amount = Math.round(input.amount * 100) / 100;
+      if (!cleanTitle || !Number.isFinite(amount) || amount <= 0) return;
+      const newItem: RecurringItem = {
+        id: makeEntryId(),
+        title: cleanTitle,
+        amount,
+        source: input.source,
+        cadence: input.cadence,
+        dueDay: clampDueDay(input.cadence, input.dueDay),
+        mode: input.mode,
+        paused: false,
+        lastDeductedCycle: null,
+        createdAt: Date.now(),
+      };
+      touchUpdatedAt();
+      setState((prev) => ({
+        ...prev,
+        recurringItems: [newItem, ...(prev.recurringItems ?? [])],
+      }));
+    },
+    [touchUpdatedAt]
+  );
+
+  const updateRecurringItem = useCallback(
+    (
+      recurringId: string,
+      patch: {
+        title: string;
+        amount: number;
+        source: PaymentSource;
+        cadence: RecurringCadence;
+        dueDay: number;
+        mode: RecurringMode;
+      }
+    ) => {
+      const cleanTitle = patch.title.trim();
+      const amount = Math.round(patch.amount * 100) / 100;
+      if (!cleanTitle || !Number.isFinite(amount) || amount <= 0) return;
+      touchUpdatedAt();
+      setState((prev) => ({
+        ...prev,
+        recurringItems: (prev.recurringItems ?? []).map((item) => {
+          if (item.id !== recurringId) return item;
+          const cadenceChanged = item.cadence !== patch.cadence;
+          return {
+            ...item,
+            title: cleanTitle,
+            amount,
+            source: patch.source,
+            cadence: patch.cadence,
+            dueDay: clampDueDay(patch.cadence, patch.dueDay),
+            mode: patch.mode,
+            lastDeductedCycle: cadenceChanged ? null : item.lastDeductedCycle ?? null,
+          };
+        }),
+      }));
+    },
+    [touchUpdatedAt]
+  );
+
+  const togglePauseRecurringItem = useCallback(
+    (recurringId: string) => {
+      touchUpdatedAt();
+      setState((prev) => ({
+        ...prev,
+        recurringItems: (prev.recurringItems ?? []).map((item) =>
+          item.id === recurringId ? { ...item, paused: !item.paused } : item
+        ),
+      }));
+    },
+    [touchUpdatedAt]
+  );
+
+  const deleteRecurringItem = useCallback(
+    (recurringId: string) => {
+      touchUpdatedAt();
+      setState((prev) => ({
+        ...prev,
+        recurringItems: (prev.recurringItems ?? []).filter((item) => item.id !== recurringId),
+      }));
+    },
+    [touchUpdatedAt]
+  );
+
+  const deductRecurringItem = useCallback(
+    (recurringId: string, now: Date = new Date()) => {
+      touchUpdatedAt();
+      setState((prev) => deductSingleRecurringInState(prev, recurringId, now, makeEntryId).nextState);
+    },
+    [touchUpdatedAt]
+  );
+
+  const commitAutoRecurringState = useCallback(
+    (nextState: LedgerState) => {
+      touchUpdatedAt();
+      setState(nextState);
+    },
+    [touchUpdatedAt]
+  );
+
   const initializeStartingBalances = useCallback(
     (balances: Balances) => {
       const cleanState: LedgerState = {
@@ -450,6 +570,7 @@ export function useLedger(persistEnabled: boolean) {
         pinnedItems: [],
         monthlyBudget: null,
         buyingGoals: [],
+        recurringItems: [],
       };
       saveLedger(cleanState);
       touchUpdatedAt();
@@ -465,6 +586,7 @@ export function useLedger(persistEnabled: boolean) {
         pinnedItems: nextState.pinnedItems ?? [],
         monthlyBudget: nextState.monthlyBudget ?? null,
         buyingGoals: nextState.buyingGoals ?? [],
+        recurringItems: nextState.recurringItems ?? [],
       };
       saveLedger(normalized);
       touchUpdatedAt();
@@ -480,6 +602,7 @@ export function useLedger(persistEnabled: boolean) {
         pinnedItems: nextState.pinnedItems ?? [],
         monthlyBudget: nextState.monthlyBudget ?? null,
         buyingGoals: nextState.buyingGoals ?? [],
+        recurringItems: nextState.recurringItems ?? [],
       };
       saveLedger(normalized);
       touchUpdatedAt(remoteUpdatedAt);
@@ -496,6 +619,7 @@ export function useLedger(persistEnabled: boolean) {
         pinnedItems: (snapshot.pinnedItems ?? []).map((p) => ({ ...p })),
         monthlyBudget: snapshot.monthlyBudget ?? null,
         buyingGoals: (snapshot.buyingGoals ?? []).map((g) => ({ ...g })),
+        recurringItems: (snapshot.recurringItems ?? []).map((r) => ({ ...r })),
       };
       saveLedger(cleanSnapshot);
       touchUpdatedAt();
@@ -531,6 +655,7 @@ export function useLedger(persistEnabled: boolean) {
     pinnedItems,
     monthlyBudget,
     buyingGoals,
+    recurringItems,
     categoryBreakdown,
     addEntry,
     repeatEntry,
@@ -548,6 +673,12 @@ export function useLedger(persistEnabled: boolean) {
     addPinnedItem,
     updatePinnedItem,
     deletePinnedItem,
+    addRecurringItem,
+    updateRecurringItem,
+    togglePauseRecurringItem,
+    deleteRecurringItem,
+    deductRecurringItem,
+    commitAutoRecurringState,
     initializeStartingBalances,
     replaceLedger,
     replaceLedgerFromRemote,

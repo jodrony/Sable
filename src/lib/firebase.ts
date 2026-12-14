@@ -29,8 +29,10 @@ import type {
   LedgerEntry,
   LedgerState,
   PinnedItem,
+  RecurringItem,
 } from '../types/ledger';
 import { isValidIconKey } from './itemIcon';
+import { clampDueDay } from './recurring';
 
 const coreConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY?.trim() || '',
@@ -335,6 +337,68 @@ function sanitizeGoalsFromRemote(raw: unknown): BuyingGoal[] {
   return goals;
 }
 
+function sanitizeRecurringForWrite(item: RecurringItem): RecurringItem {
+  return {
+    id: item.id,
+    title: item.title.trim(),
+    amount: Math.round(item.amount * 100) / 100,
+    source: item.source,
+    cadence: item.cadence,
+    dueDay: clampDueDay(item.cadence, item.dueDay),
+    mode: item.mode,
+    paused: Boolean(item.paused),
+    lastDeductedCycle:
+      typeof item.lastDeductedCycle === 'string' && item.lastDeductedCycle.trim()
+        ? item.lastDeductedCycle.trim()
+        : null,
+    createdAt: item.createdAt,
+  };
+}
+
+function sanitizeRecurringFromRemote(raw: unknown): RecurringItem[] {
+  if (!Array.isArray(raw)) return [];
+  const items: RecurringItem[] = [];
+  for (const rawRec of raw) {
+    if (!rawRec || typeof rawRec !== 'object') continue;
+    const r = rawRec as Record<string, unknown>;
+    if (
+      typeof r.id !== 'string' ||
+      !r.id.trim() ||
+      typeof r.title !== 'string' ||
+      !r.title.trim() ||
+      typeof r.amount !== 'number' ||
+      !Number.isFinite(r.amount) ||
+      r.amount <= 0 ||
+      (r.source !== 'online' && r.source !== 'cash') ||
+      (r.cadence !== 'monthly' && r.cadence !== 'weekly') ||
+      typeof r.dueDay !== 'number' ||
+      !Number.isFinite(r.dueDay) ||
+      (r.mode !== 'auto' && r.mode !== 'manual') ||
+      typeof r.paused !== 'boolean' ||
+      typeof r.createdAt !== 'number' ||
+      !Number.isFinite(r.createdAt)
+    ) {
+      continue;
+    }
+    items.push({
+      id: r.id,
+      title: r.title.trim(),
+      amount: Math.round(r.amount * 100) / 100,
+      source: r.source,
+      cadence: r.cadence,
+      dueDay: clampDueDay(r.cadence, r.dueDay),
+      mode: r.mode,
+      paused: r.paused,
+      lastDeductedCycle:
+        typeof r.lastDeductedCycle === 'string' && r.lastDeductedCycle.trim()
+          ? r.lastDeductedCycle.trim()
+          : null,
+      createdAt: r.createdAt,
+    });
+  }
+  return items;
+}
+
 export function normalizeLedgerForSync(state: LedgerState): LedgerState {
   return {
     balances: sanitizeBalances(state.balances),
@@ -342,6 +406,7 @@ export function normalizeLedgerForSync(state: LedgerState): LedgerState {
     pinnedItems: (state.pinnedItems ?? []).map(sanitizePinnedItemForWrite),
     monthlyBudget: sanitizeMonthlyBudget(state.monthlyBudget),
     buyingGoals: (state.buyingGoals ?? []).map(sanitizeGoalForWrite),
+    recurringItems: (state.recurringItems ?? []).map(sanitizeRecurringForWrite),
   };
 }
 
@@ -401,6 +466,7 @@ export async function fetchUserLedger(
       pinnedItems: sanitizePinnedItemsFromRemote(data?.pinnedItems),
       monthlyBudget: sanitizeMonthlyBudget(data?.monthlyBudget),
       buyingGoals: sanitizeGoalsFromRemote(data?.buyingGoals),
+      recurringItems: sanitizeRecurringFromRemote(data?.recurringItems),
     },
     updatedAt,
   };
@@ -423,6 +489,7 @@ export async function saveUserLedger(
       pinnedItems: clean.pinnedItems ?? [],
       monthlyBudget: clean.monthlyBudget ?? null,
       buyingGoals: clean.buyingGoals ?? [],
+      recurringItems: clean.recurringItems ?? [],
       updatedAt,
     },
     { merge: true }
@@ -454,6 +521,7 @@ export function subscribeUserLedger(
           pinnedItems: sanitizePinnedItemsFromRemote(data?.pinnedItems),
           monthlyBudget: sanitizeMonthlyBudget(data?.monthlyBudget),
           buyingGoals: sanitizeGoalsFromRemote(data?.buyingGoals),
+          recurringItems: sanitizeRecurringFromRemote(data?.recurringItems),
         },
         updatedAt,
         fromCache: snap.metadata.fromCache,

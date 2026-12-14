@@ -4,7 +4,7 @@ apply plugin: 'com.android.application'
 
 def pkgFile = file('../../package.json')
 def appVersionName = pkgFile.exists() ? (new JsonSlurper().parse(pkgFile).version ?: "1.0.0") : "1.0.0"
-def ciRunNumber = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger()
+def ciRunNumber = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger() + 2
 
 android {
     namespace = "app.vercel.sable"

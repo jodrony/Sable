@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
@@ -6,6 +6,10 @@ import { AppearanceProvider, useAppearance, useMotionBehavior } from './context/
 import { useLedger } from './hooks/useLedger';
 import { useCloudSync } from './hooks/useCloudSync';
 import { formatINR } from './lib/format';
+import {
+  applyDueAutoRecurringToState,
+  isRecurringItemDue,
+} from './lib/recurring';
 import {
   hapticCaution,
   hapticCommit,
@@ -36,6 +40,7 @@ import type {
   LedgerState,
   PaymentSource,
   PinnedItem,
+  RecurringItem,
 } from './types/ledger';
 import { AmbientGlow } from './components/AmbientGlow';
 import { BottomDock } from './components/BottomDock';
@@ -49,13 +54,27 @@ import { SettingsSheet } from './components/SettingsSheet';
 import { AppearanceSheet } from './components/AppearanceSheet';
 import { AboutSableView } from './components/AboutSableView';
 import { SavedItemsDrawer } from './components/SavedItemsDrawer';
+import { RecurringSheet } from './components/RecurringSheet';
 import { GoalSheet, type GoalSheetRequest } from './components/GoalSheet';
 import { WelcomeFlow } from './components/WelcomeFlow';
 import { SheetDepthProvider, useSheetDepth } from './components/glass/SheetDepthContext';
 
 type ActiveToast =
   | { id: number; kind: 'status'; message: string; tone: 'neutral' | 'error' }
-  | { id: number; kind: 'undo'; message: string; snapshot: LedgerState };
+  | {
+      id: number;
+      kind: 'undo';
+      message: string;
+      snapshot: LedgerState;
+      undoneCycles?: string[];
+    };
+
+function makeAutoEntryId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `entry-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
 
 function cloneSnapshot(state: LedgerState): LedgerState {
   return {
@@ -64,6 +83,7 @@ function cloneSnapshot(state: LedgerState): LedgerState {
     pinnedItems: (state.pinnedItems ?? []).map((p) => ({ ...p })),
     monthlyBudget: state.monthlyBudget ?? null,
     buyingGoals: (state.buyingGoals ?? []).map((g) => ({ ...g })),
+    recurringItems: (state.recurringItems ?? []).map((r) => ({ ...r })),
   };
 }
 
@@ -93,6 +113,7 @@ function AppShell() {
     pinnedItems,
     monthlyBudget,
     buyingGoals,
+    recurringItems,
     categoryBreakdown,
     addEntry,
     repeatEntry,
@@ -109,6 +130,12 @@ function AppShell() {
     addPinnedItem,
     updatePinnedItem,
     deletePinnedItem,
+    addRecurringItem,
+    updateRecurringItem,
+    togglePauseRecurringItem,
+    deleteRecurringItem,
+    deductRecurringItem,
+    commitAutoRecurringState,
     initializeStartingBalances,
     replaceLedger,
     replaceLedgerFromRemote,
@@ -128,6 +155,7 @@ function AppShell() {
     type: EntryType;
   } | null>(null);
   const [savedItemsOpen, setSavedItemsOpen] = useState(false);
+  const [recurringOpen, setRecurringOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [appearanceOpen, setAppearanceOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
@@ -167,21 +195,25 @@ function AppShell() {
     }, 2600);
   }, []);
 
-  const showUndoToast = useCallback((message: string, snapshot: LedgerState) => {
-    if (toastTimerRef.current !== null) {
-      window.clearTimeout(toastTimerRef.current);
-    }
-    setActiveToast({
-      id: Date.now(),
-      kind: 'undo',
-      message,
-      snapshot,
-    });
-    toastTimerRef.current = window.setTimeout(() => {
-      setActiveToast(null);
-      toastTimerRef.current = null;
-    }, 5000);
-  }, []);
+  const showUndoToast = useCallback(
+    (message: string, snapshot: LedgerState, undoneCycles?: string[]) => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+      setActiveToast({
+        id: Date.now(),
+        kind: 'undo',
+        message,
+        snapshot,
+        undoneCycles,
+      });
+      toastTimerRef.current = window.setTimeout(() => {
+        setActiveToast(null);
+        toastTimerRef.current = null;
+      }, 5000);
+    },
+    []
+  );
 
   // Auto-dismiss Undo toast only when a NEW sheet/modal opens or the tab changes
   const prevSheetVisibleRef = useRef(false);
@@ -239,6 +271,7 @@ function AppShell() {
     cloudSyncStatus,
     cloudSyncError,
     lastSyncedAt,
+    hasLoadedCloud,
     isCloudAvailable,
     connectGoogleSync,
     syncNow,
@@ -252,10 +285,68 @@ function AppShell() {
     onNotify: showToast,
   });
 
+  const ledgerStateRef = useRef(ledgerState);
+  ledgerStateRef.current = ledgerState;
+
+  const onboardedRef = useRef(onboarded);
+  onboardedRef.current = onboarded;
+
+  const undoneAutoCyclesRef = useRef<Set<string>>(new Set());
+
+  const runAutoRecurringCheck = useCallback(() => {
+    if (!onboardedRef.current) return;
+    const currentState = ledgerStateRef.current;
+    const result = applyDueAutoRecurringToState(
+      currentState,
+      new Date(),
+      makeAutoEntryId,
+      undoneAutoCyclesRef.current
+    );
+    if (result.deducted.length === 0) return;
+
+    const snapshot = cloneSnapshot(currentState);
+    commitAutoRecurringState(result.nextState);
+    triggerSplitPulse();
+    hapticSuccess();
+
+    const first = result.deducted[0];
+    const message =
+      result.deducted.length === 1
+        ? `Auto-deducted: ${first.title} ${formatINR(first.amount)}`
+        : `Auto-deducted: ${first.title} +${result.deducted.length - 1} more`;
+    const undoneCycles = result.deducted.map((d) => `${d.id}:${d.cycleKey}`);
+    showUndoToast(message, snapshot, undoneCycles);
+  }, [commitAutoRecurringState, triggerSplitPulse, showUndoToast]);
+
+  useEffect(() => {
+    if (!onboarded) return;
+    if (isCloudAvailable && cloudUser && !hasLoadedCloud) return;
+    runAutoRecurringCheck();
+  }, [onboarded, isCloudAvailable, cloudUser, hasLoadedCloud, runAutoRecurringCheck]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !onboarded) return;
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        runAutoRecurringCheck();
+      }
+    };
+    const handleFocus = () => {
+      runAutoRecurringCheck();
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('focus', handleFocus);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('focus', handleFocus);
+    };
+  }, [onboarded, runAutoRecurringCheck]);
+
   // Native Android Back button / swipe-back handling via History API
   const anySheetOpen =
     entrySheetOpen ||
     savedItemsOpen ||
+    recurringOpen ||
     settingsOpen ||
     appearanceOpen ||
     aboutOpen ||
@@ -273,6 +364,7 @@ function AppShell() {
     activeTab,
     entrySheetOpen,
     savedItemsOpen,
+    recurringOpen,
     settingsOpen,
     appearanceOpen,
     aboutOpen,
@@ -284,6 +376,7 @@ function AppShell() {
     activeTab,
     entrySheetOpen,
     savedItemsOpen,
+    recurringOpen,
     settingsOpen,
     appearanceOpen,
     aboutOpen,
@@ -348,6 +441,10 @@ function AppShell() {
         setSavedItemsOpen(false);
         return;
       }
+      if (ctx.recurringOpen) {
+        setRecurringOpen(false);
+        return;
+      }
       if (ctx.settingsOpen) {
         setSettingsOpen(false);
         return;
@@ -396,6 +493,10 @@ function AppShell() {
       }
       if (ctx.savedItemsOpen) {
         setSavedItemsOpen(false);
+        return;
+      }
+      if (ctx.recurringOpen) {
+        setRecurringOpen(false);
         return;
       }
       if (ctx.settingsOpen) {
@@ -491,12 +592,44 @@ function AppShell() {
 
   const handleUndo = useCallback(() => {
     if (!activeToast || activeToast.kind !== 'undo') return;
-    const { snapshot } = activeToast;
+    const { snapshot, undoneCycles } = activeToast;
+    if (undoneCycles) {
+      for (const key of undoneCycles) {
+        undoneAutoCyclesRef.current.add(key);
+      }
+    }
     dismissToast();
     hapticCaution();
     restoreSnapshot(snapshot);
     triggerSplitPulse();
   }, [activeToast, dismissToast, restoreSnapshot, triggerSplitPulse]);
+
+  const handleDeductRecurring = useCallback(
+    (item: RecurringItem) => {
+      const snapshot = cloneSnapshot(ledgerState);
+      deductRecurringItem(item.id);
+      triggerSplitPulse();
+      showUndoToast(`Deducted ${formatINR(item.amount)} ${item.title}`, snapshot);
+    },
+    [ledgerState, deductRecurringItem, triggerSplitPulse, showUndoToast]
+  );
+
+  const handleDeleteRecurring = useCallback(
+    (recurringId: string) => {
+      const snapshot = cloneSnapshot(ledgerState);
+      const title = recurringItems.find((r) => r.id === recurringId)?.title;
+      deleteRecurringItem(recurringId);
+      showUndoToast(title ? `Removed ${title}` : 'Bill removed', snapshot);
+    },
+    [ledgerState, recurringItems, deleteRecurringItem, showUndoToast]
+  );
+
+  const recurringDueCount = useMemo(() => {
+    const now = new Date();
+    return recurringItems.filter(
+      (item) => item.mode === 'manual' && isRecurringItemDue(item, now)
+    ).length;
+  }, [recurringItems]);
 
   const handleDeleteBuyingGoal = useCallback(
     (goalId: string) => {
@@ -562,6 +695,7 @@ function AppShell() {
     setAppearanceOpen(false);
     setAboutOpen(false);
     setSavedItemsOpen(false);
+    setRecurringOpen(false);
     setGoalSheetRequest(null);
     setEntrySheetOpen(false);
     setEntryInitialDraft(null);
@@ -576,7 +710,7 @@ function AppShell() {
   };
 
   return (
-    <div className="relative min-h-[100dvh] w-full text-[#F4F4F5]">
+    <div className="relative min-h-[100dvh] h-auto w-full overflow-visible touch-pan-y text-[#F4F4F5]">
       <AmbientGlow activeTab={onboarded ? activeTab : 'today'} />
 
       <AnimatePresence mode="wait" initial={false}>
@@ -598,7 +732,7 @@ function AppShell() {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={TAB_SPRING}
-            className="relative z-10 w-full"
+            className="relative z-10 h-auto w-full overflow-visible touch-pan-y"
           >
             <motion.main
               ref={scrollContainerRef}
@@ -606,9 +740,9 @@ function AppShell() {
                 opacity: hasOpenSheet || aboutOpen ? 0.55 : 1,
               }}
               transition={SHEET_SPRING}
-              className="relative z-10 mx-auto w-full max-w-[430px] px-6 pb-28"
+              className="relative z-10 mx-auto h-auto w-full max-w-[430px] overflow-visible touch-pan-y px-6 pb-32"
             >
-              <div className="grid min-h-[100dvh] grid-cols-1 grid-rows-1 overflow-x-clip">
+              <div className="grid min-h-[100dvh] h-auto grid-cols-1 grid-rows-1 overflow-visible touch-pan-y">
                 <AnimatePresence initial={false} custom={tabDirection}>
                   <motion.div
                     key={activeTab}
@@ -748,6 +882,17 @@ function AppShell() {
             onDeletePinned={deletePinnedItem}
           />
 
+          <RecurringSheet
+            open={recurringOpen}
+            recurringItems={recurringItems}
+            onClose={() => setRecurringOpen(false)}
+            onAdd={addRecurringItem}
+            onUpdate={updateRecurringItem}
+            onTogglePause={togglePauseRecurringItem}
+            onDelete={handleDeleteRecurring}
+            onDeduct={handleDeductRecurring}
+          />
+
           <GoalSheet
             request={goalSheetRequest}
             onClose={() => setGoalSheetRequest(null)}
@@ -803,6 +948,12 @@ function AppShell() {
               setSettingsOpen(false);
               setAboutOpen(true);
             }}
+            onOpenRecurring={() => {
+              setSettingsOpen(false);
+              setRecurringOpen(true);
+            }}
+            recurringDueCount={recurringDueCount}
+            recurringTotalCount={recurringItems.length}
             onClose={() => setSettingsOpen(false)}
             onBackupExported={handleBackupExported}
             onRestoreBackup={handleRestoreBackup}
@@ -825,7 +976,7 @@ function AppShell() {
             transition={
               isOff ? { duration: 0 } : isReduced ? { duration: 0.14 } : TAB_SPRING
             }
-            className="pointer-events-none fixed bottom-[calc(env(safe-area-inset-bottom)+84px)] left-1/2 z-30 flex w-full max-w-[430px] -translate-x-1/2 justify-center px-6"
+            className="pointer-events-none fixed bottom-[calc(max(12px,env(safe-area-inset-bottom))+92px)] left-1/2 z-30 flex w-full max-w-[430px] -translate-x-1/2 justify-center px-6"
           >
             {activeToast.kind === 'undo' ? (
               <div className="liquid-glass-dock pointer-events-auto flex items-center gap-3 rounded-full py-2 pl-4 pr-2 text-[13px] text-[#F4F4F5]/90">

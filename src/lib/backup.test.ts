@@ -182,3 +182,41 @@ test('createBackupPayload and parseAndValidateBackup round-trip monthlyBudget an
     assert.deepEqual(result.state, withGoalsAndBudget);
   }
 });
+
+test('createBackupPayload and parseAndValidateBackup round-trip recurringItems', () => {
+  const withRecurring: LedgerState = {
+    ...sampleState,
+    recurringItems: [
+      {
+        id: 'rec-1',
+        title: 'Tuition',
+        amount: 2500,
+        source: 'online',
+        cadence: 'monthly',
+        dueDay: 5,
+        mode: 'auto',
+        paused: false,
+        lastDeductedCycle: '2026-12',
+        createdAt: 7000,
+      },
+      {
+        id: 'rec-2',
+        title: 'Gym',
+        amount: 450,
+        source: 'cash',
+        cadence: 'weekly',
+        dueDay: 1,
+        mode: 'manual',
+        paused: true,
+        lastDeductedCycle: null,
+        createdAt: 8000,
+      },
+    ],
+  };
+  const payload = createBackupPayload(withRecurring, new Date(2026, 11, 14, 13, 0, 0));
+  const result = parseAndValidateBackup(JSON.stringify(payload));
+  assert.equal(result.ok, true);
+  if (result.ok) {
+    assert.deepEqual(result.state, withRecurring);
+  }
+});
